@@ -41,10 +41,26 @@ object Prefs {
 
     // Local record of files already saved to gallery (green tick in UI).
     private const val DONE = "downloaded_ids"
+    private const val CANCELED = "canceled_ids"
     fun markDownloaded(ctx: Context, id: Int) {
         val set = sp(ctx).getStringSet(DONE, emptySet())?.toMutableSet() ?: mutableSetOf()
         set.add(id.toString())
         sp(ctx).edit().putStringSet(DONE, set).apply()
+    }
+
+    fun markCanceled(ctx: Context, id: Int) {
+        val set = sp(ctx).getStringSet(CANCELED, emptySet())?.toMutableSet() ?: mutableSetOf()
+        set.add(id.toString())
+        sp(ctx).edit().putStringSet(CANCELED, set).apply()
+    }
+
+    fun isCanceled(ctx: Context, id: Int): Boolean =
+        sp(ctx).getStringSet(CANCELED, emptySet())?.contains(id.toString()) == true
+
+    fun clearCanceled(ctx: Context, id: Int) {
+        val set = sp(ctx).getStringSet(CANCELED, emptySet())?.toMutableSet() ?: mutableSetOf()
+        set.remove(id.toString())
+        sp(ctx).edit().putStringSet(CANCELED, set).apply()
     }
 
     fun isDownloaded(ctx: Context, id: Int, fileName: String = ""): Boolean {

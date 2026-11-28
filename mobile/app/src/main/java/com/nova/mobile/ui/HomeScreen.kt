@@ -290,6 +290,18 @@ private fun DownloadsTab(
 
 private data class DLState(val s: WorkInfo.State?, val p: Int, val sp: String, val err: String)
 
+/** Colour-coded status chip used across download rows. */
+@Composable
+private fun StatusChip(text: String, color: androidx.compose.ui.graphics.Color) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.15f)),
+        shape = RoundedCornerShape(6.dp),
+    ) {
+        Text(text, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+    }
+}
+
 private fun dlState(s: WorkInfo.State?, p: Int, sp: String, err: String) = DLState(s, p, sp, err)
 
 @Composable
@@ -306,6 +318,7 @@ private fun DownloadRow(
     var speed by remember(d.id, refresh) { mutableStateOf("") }
     var error by remember(d.id, refresh) { mutableStateOf("") }
     val saved = Prefs.isDownloaded(ctx, d.id, d.fileName)
+    var canceled by remember(d.id, refresh) { mutableStateOf(Prefs.isCanceled(ctx, d.id)) }
 
     LaunchedEffect(d.id, refresh) {
         WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(DownloadQueue.name(d.id))
@@ -348,11 +361,33 @@ private fun DownloadRow(
                 }
                 Spacer(Modifier.size(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(d.title.ifBlank { d.fileName }, color = NovaColors.OnSurface, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            d.title.ifBlank { d.fileName },
+                            color = NovaColors.OnSurface,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.size(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        when {
+                            saved -> StatusChip("DOWNLOADED", NovaColors.Online)
+                            state == WorkInfo.State.CANCELLED || canceled -> StatusChip("CANCELED", NovaColors.Muted)
+                            failed -> StatusChip("FAILED", NovaColors.Danger)
+                            state == WorkInfo.State.ENQUEUED || state == WorkInfo.State.BLOCKED -> StatusChip("PENDING", NovaColors.Warning)
+                            running -> StatusChip("DOWNLOADING", NovaColors.Primary)
+                            else -> StatusChip(if (d.platform == "edited") "EDITING" else "READY", NovaColors.SurfaceAlt)
+                        }
+                        StatusChip("MP4 1080p", NovaColors.PrimaryDark)
+                    }
+                    Spacer(Modifier.size(4.dp))
                     Text(
-                        if (saved) "Downloaded · Movies/NOVA" else "${d.platform} · MP4 · ${d.size / 1_000_000} MB",
-                        color = if (saved) NovaColors.Online else NovaColors.Muted,
-                        fontSize = 11.sp,
+                        if (saved) "Movies/NOVA" else "${d.platform} · ${d.size / 1_000_000} MB",
+                        color = NovaColors.Muted,
+                        fontSize = 10.sp,
                     )
                 }
                 when {
@@ -365,14 +400,30 @@ private fun DownloadRow(
                         }) { Icon(Icons.Default.Folder, "Open file", tint = NovaColors.Primary) }
                     }
                     running -> {
-                        TextButton(onClick = { onCancel(d.id) }) {
+                        TextButton(onClick = {
+                            Prefs.markCanceled(ctx, d.id)
+                            canceled = true
+                            state = WorkInfo.State.CANCELLED
+                            onCancel(d.id)
+                        }) {
                             Text("Cancel", color = NovaColors.Danger, fontSize = 12.sp)
                         }
                     }
                     failed -> {
-                        TextButton(onClick = { onManualDownload(d) }) {
+                        TextButton(onClick = {
+                            Prefs.clearCanceled(ctx, d.id)
+                            canceled = false
+                            onManualDownload(d)
+                        }) {
                             Text("Retry", color = NovaColors.Warning, fontSize = 12.sp)
                         }
+                    }
+                    canceled -> {
+                        TextButton(onClick = {
+                            Prefs.clearCanceled(ctx, d.id)
+                            canceled = false
+                            onManualDownload(d)
+                        }) { Text("Resume", color = NovaColors.Primary, fontSize = 12.sp) }
                     }
                     else -> {
                         Button(
