@@ -89,7 +89,6 @@ fun HomeScreen(
     onPlatform: (Platform) -> Unit,
     onManage: () -> Unit,
     onRefresh: () -> Unit,
-    onSync: () -> Unit,
     onManualDownload: (Delivery) -> Unit,
     onCancel: (Int) -> Unit,
     onPlay: (Delivery) -> Unit,
@@ -154,7 +153,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 HomeTab.PLATFORMS -> PlatformsTab(platforms, loading, onPlatform, onManage)
-                HomeTab.DOWNLOADS -> DownloadsTab(deliveries, onSync, onManualDownload, onCancel, onPlay, ctx)
+                HomeTab.DOWNLOADS -> DownloadsTab(deliveries, onManualDownload, onCancel, onPlay, onDelete, ctx)
                 HomeTab.SETTINGS -> SettingsTab(autoDownload, onAutoChange, onLogout, username)
             }
         }
@@ -251,27 +250,20 @@ private fun PlatformsTab(
 @Composable
 private fun DownloadsTab(
     deliveries: List<Delivery>,
-    onSync: () -> Unit,
     onManualDownload: (Delivery) -> Unit,
     onCancel: (Int) -> Unit,
     onPlay: (Delivery) -> Unit,
+    onDelete: (Delivery) -> Unit,
     ctx: Context,
 ) {
     var refresh by remember { mutableStateOf(0) }
+    val visible = deliveries.filter { !Prefs.isHidden(ctx, it.id) }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Spacer(Modifier.height(20.dp))
         Text("Downloads", color = NovaColors.OnSurface, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("${deliveries.size} video${if (deliveries.size == 1) "" else "s"} ready on the server", color = NovaColors.Muted, fontSize = 12.sp)
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = { onSync(); refresh++ },
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = NovaColors.Primary),
-            border = androidx.compose.foundation.BorderStroke(1.dp, NovaColors.Primary),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Icon(Icons.Default.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.size(8.dp)); Text("Sync now") }
-        Spacer(Modifier.height(12.dp))
-        if (deliveries.isEmpty()) {
+        Text("${visible.size} video${if (visible.size == 1) "" else "s"}", color = NovaColors.Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        if (visible.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = NovaColors.Surface), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.CheckCircle, null, tint = NovaColors.Online, modifier = Modifier.size(40.dp))
@@ -282,7 +274,7 @@ private fun DownloadsTab(
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(deliveries) { d -> DownloadRow(d, ctx, refresh, onManualDownload, onCancel, onPlay) }
+                items(visible) { d -> DownloadRow(d, ctx, refresh, onManualDownload, onCancel, onPlay, onDelete) }
             }
         }
     }
@@ -312,6 +304,7 @@ private fun DownloadRow(
     onManualDownload: (Delivery) -> Unit,
     onCancel: (Int) -> Unit,
     onPlay: (Delivery) -> Unit,
+    onDelete: (Delivery) -> Unit,
 ) {
     var state by remember(d.id, refresh) { mutableStateOf<WorkInfo.State?>(null) }
     var pct by remember(d.id, refresh) { mutableStateOf(0) }
@@ -381,7 +374,6 @@ private fun DownloadRow(
                             running -> StatusChip("DOWNLOADING", NovaColors.Primary)
                             else -> StatusChip(if (d.platform == "edited") "EDITING" else "READY", NovaColors.SurfaceAlt)
                         }
-                        StatusChip("MP4 1080p", NovaColors.PrimaryDark)
                     }
                     Spacer(Modifier.size(4.dp))
                     Text(
@@ -398,6 +390,9 @@ private fun DownloadRow(
                         IconButton(onClick = {
                             try { ctx.startActivity(Intent(Intent.ACTION_GET_CONTENT).apply { type = "video/*" }) } catch (_: Exception) {}
                         }) { Icon(Icons.Default.Folder, "Open file", tint = NovaColors.Primary) }
+                        IconButton(onClick = { onDelete(d) }) {
+                            Icon(Icons.Default.Delete, "Delete file", tint = NovaColors.Danger)
+                        }
                     }
                     running -> {
                         TextButton(onClick = {

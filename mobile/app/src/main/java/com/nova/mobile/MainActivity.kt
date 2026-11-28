@@ -226,16 +226,19 @@ class MainActivity : ComponentActivity() {
                     onPlatform = { go(Screen.Tasks(it)) },
                     onManage = { go(Screen.Manage) },
                     onRefresh = { reloadAll() },
-                    onSync = {
-                        DownloadQueue.syncPending(this@MainActivity, deliveries, auto)
-                        loadDeliveries()
-                    },
                     onManualDownload = { DownloadQueue.enqueue(this@MainActivity, it, true) },
                     onCancel = { DownloadQueue.cancel(this@MainActivity, it) },
                     onPlay = { d ->
                         Gallery.find(this@MainActivity, d.fileName)?.let { uri ->
                             go(Screen.Player(uri, d.title.ifBlank { d.fileName }))
                         }
+                    },
+                    onDelete = { d ->
+                        Gallery.delete(this@MainActivity, d.fileName)
+                        Prefs.clearDownloaded(this@MainActivity, d.id)
+                        Prefs.markHidden(this@MainActivity, d.id)
+                        DownloadQueue.cancel(this@MainActivity, d.id)
+                        loadDeliveries()
                     },
                     onAutoChange = { auto = it; Prefs.setAutoDownload(this@MainActivity, it) },
                     onLogout = {

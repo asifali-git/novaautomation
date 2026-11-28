@@ -33,7 +33,7 @@ object DownloadQueue {
             .build()
         WorkManager.getInstance(ctx).enqueueUniqueWork(
             name(delivery.id),
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.REPLACE,
             req,
         )
         return req.id

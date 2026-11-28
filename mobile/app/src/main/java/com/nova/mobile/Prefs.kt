@@ -63,6 +63,27 @@ object Prefs {
         sp(ctx).edit().putStringSet(CANCELED, set).apply()
     }
 
+    fun clearDownloaded(ctx: Context, id: Int) {
+        val set = sp(ctx).getStringSet(DONE, emptySet())?.toMutableSet() ?: mutableSetOf()
+        set.remove(id.toString())
+        sp(ctx).edit().putStringSet(DONE, set).apply()
+    }
+
+    // Deleted files stay hidden from the list until the worker re-delivers them.
+    private const val HIDDEN = "hidden_ids"
+    fun markHidden(ctx: Context, id: Int) {
+        val set = sp(ctx).getStringSet(HIDDEN, emptySet())?.toMutableSet() ?: mutableSetOf()
+        set.add(id.toString())
+        sp(ctx).edit().putStringSet(HIDDEN, set).apply()
+    }
+    fun unhide(ctx: Context, id: Int) {
+        val set = sp(ctx).getStringSet(HIDDEN, emptySet())?.toMutableSet() ?: mutableSetOf()
+        set.remove(id.toString())
+        sp(ctx).edit().putStringSet(HIDDEN, set).apply()
+    }
+    fun isHidden(ctx: Context, id: Int): Boolean =
+        sp(ctx).getStringSet(HIDDEN, emptySet())?.contains(id.toString()) == true
+
     fun isDownloaded(ctx: Context, id: Int, fileName: String = ""): Boolean {
         val flagged = sp(ctx).getStringSet(DONE, emptySet())?.contains(id.toString()) == true
         if (!flagged && fileName.isNotBlank()) {

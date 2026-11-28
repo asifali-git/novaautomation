@@ -1,0 +1,38 @@
+name: e2e-test
+
+# End-to-end delivery test: device token -> FCM push -> auto-download.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CF_API_TOKEN }}
+          accountId: ${{ secrets.CF_ACCOUNT_ID }}
+          workingDirectory: worker
+          command: d1 execute novaautomation --remote --command="SELECT id,user_id,device_id,platform FROM device_tokens; SELECT id,file_name,status,pushed_at FROM deliveries ORDER BY id DESC LIMIT 5;"
+      - name: Send test FCM push
+        env:
+          WORKER_URL: ${{ secrets.WORKER_URL }}
+          INTERNAL_TOKEN: ${{ secrets.INTERNAL_TOKEN }}
+        run: |
+          pip install -q requests
+          python3 -c '
+          import os, requests
+          base = os.environ["WORKER_URL"].rstrip("/")
+          h = {"x-token": os.environ["INTERNAL_TOKEN"]}
+          # Use the real permanent release URL from the last delivery.
+          r = requests.post(base + "/api/internal/deliveries", json={
+              "catbox_url":"https://github.com/asifali-git/novaautomation/releases/download/nova-delivery-1795864705/final_edit.mp4",
+              "file_name":"e2e-test.mp4","title":"E2E Test - Auto Download",
+              "platform":"test","source_url":"","size_bytes":47313840,"mime":"video/mp4"},
+              headers=h, timeout=60)
+          print("PUSH RESULT:", r.status_code, r.text[:300])
+          '

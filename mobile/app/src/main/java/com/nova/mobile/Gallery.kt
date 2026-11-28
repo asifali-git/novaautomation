@@ -55,4 +55,14 @@ object Gallery {
         }
         return null
     }
+
+    /** Delete a saved video from the gallery (device storage). */
+    fun delete(ctx: Context, fileName: String): Boolean {
+        val uri = find(ctx, fileName) ?: return false
+        return try {
+            ctx.contentResolver.delete(uri, null, null) > 0
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

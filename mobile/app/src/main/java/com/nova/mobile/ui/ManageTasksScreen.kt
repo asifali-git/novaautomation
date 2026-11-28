@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +75,18 @@ fun ManageTasksScreen(
     taskList: List<ManagedTask>,
     onRule: (ManagedTask, Boolean, String, Boolean) -> Unit,
 ) {
+    // Local mirror so a chip tap updates the UI instantly; API save is async.
+    var localTasks by remember(taskList) { mutableStateOf(taskList.toMutableList()) }
+    LaunchedEffect(taskList) { localTasks = taskList.toMutableList() }
+    fun updateRule(task: ManagedTask, send: Boolean, file: String, upload: Boolean) {
+        val idx = localTasks.indexOfFirst { it.id == task.id }
+        if (idx >= 0) {
+            localTasks[idx] = ManagedTask(task.id, task.name, task.url, send, file, upload)
+            localTasks = localTasks.toMutableList() // force recompose
+        }
+        onRule(task, send, file, upload)
+    }
+
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Triple<Int, String, String>?>(null) }
     var newUrl by remember { mutableStateOf("") }
@@ -122,7 +135,7 @@ fun ManageTasksScreen(
                 Text("Your links (${taskList.size})", color = NovaColors.OnSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.size(8.dp))
             }
-            items(taskList) { t ->
+            items(localTasks) { t ->
                 Card(
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     colors = CardDefaults.cardColors(containerColor = NovaColors.Surface),
@@ -153,7 +166,7 @@ fun ManageTasksScreen(
                                     onClick = {
                                         val send = mode != "off"
                                         val file = if (send) mode else t.appFile
-                                        onRule(t, send, file, t.uploadSocial)
+                                        updateRule(t, send, file, t.uploadSocial)
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = if (selected) NovaColors.Primary else NovaColors.SurfaceAlt,
@@ -169,7 +182,7 @@ fun ManageTasksScreen(
                             if (t.uploadSocial) "Social upload: ON (YT/FB/TikTok/Insta)" else "Social upload: OFF (app only)",
                             color = if (t.uploadSocial) NovaColors.Online else NovaColors.Warning,
                             fontSize = 10.sp,
-                            modifier = Modifier.clickable { onRule(t, t.sendToApp, t.appFile, !t.uploadSocial) },
+                            modifier = Modifier.clickable { updateRule(t, t.sendToApp, t.appFile, !t.uploadSocial) },
                         )
                     }
                 }
