@@ -92,6 +92,7 @@ fun HomeScreen(
     onManualDownload: (Delivery) -> Unit,
     onCancel: (Int) -> Unit,
     onPlay: (Delivery) -> Unit,
+    onDelete: (Delivery) -> Unit,
     onAutoChange: (Boolean) -> Unit,
     onLogout: () -> Unit,
 ) {
