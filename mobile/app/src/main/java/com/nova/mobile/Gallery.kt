@@ -34,6 +34,37 @@ object Gallery {
         }
     }
 
+    /** Save a file via streaming (never load a 47 MB video into memory). */
+    fun saveFile(ctx: Context, fileName: String, source: java.io.File) {
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/NOVA")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val resolver = ctx.contentResolver
+        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("MediaStore insert failed")
+        try {
+            resolver.openOutputStream(uri)?.use { out ->
+                source.inputStream().use { input ->
+                    val buf = ByteArray(1 shl 16)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
+            } ?: throw IllegalStateException("openOutputStream failed")
+            values.clear()
+            values.put(MediaStore.Video.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+    }
+
     /** Find a saved video in Movies/NOVA by its displayed file name. */
     fun find(ctx: Context, fileName: String): android.net.Uri? {
         val name = fileName.substringBeforeLast('.')

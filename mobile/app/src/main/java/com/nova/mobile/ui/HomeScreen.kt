@@ -93,6 +93,7 @@ fun HomeScreen(
     onCancel: (Int) -> Unit,
     onPlay: (Delivery) -> Unit,
     onDelete: (Delivery) -> Unit,
+    onDeleteMany: (List<Delivery>) -> Unit,
     onAutoChange: (Boolean) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -154,7 +155,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 HomeTab.PLATFORMS -> PlatformsTab(platforms, loading, onPlatform, onManage)
-                HomeTab.DOWNLOADS -> DownloadsTab(deliveries, onManualDownload, onCancel, onPlay, onDelete, ctx)
+                HomeTab.DOWNLOADS -> DownloadsTab(deliveries, onManualDownload, onCancel, onPlay, onDelete, onDeleteMany, ctx)
                 HomeTab.SETTINGS -> SettingsTab(autoDownload, onAutoChange, onLogout, username)
             }
         }
@@ -255,15 +256,47 @@ private fun DownloadsTab(
     onCancel: (Int) -> Unit,
     onPlay: (Delivery) -> Unit,
     onDelete: (Delivery) -> Unit,
+    onDeleteMany: (List<Delivery>) -> Unit,
     ctx: Context,
 ) {
     var refresh by remember { mutableStateOf(0) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
     val visible = deliveries.filter { !Prefs.isHidden(ctx, it.id) }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Spacer(Modifier.height(20.dp))
-        Text("Downloads", color = NovaColors.OnSurface, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Downloads", color = NovaColors.OnSurface, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                selecting = !selecting
+                selected = emptySet()
+            }) { Text(if (selecting) "Done" else "Select", color = NovaColors.Primary, fontSize = 13.sp) }
+        }
         Text("${visible.size} video${if (visible.size == 1) "" else "s"}", color = NovaColors.Muted, fontSize = 12.sp)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
+        if (selecting) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { selected = if (selected.size == visible.size) emptySet() else visible.map { it.id }.toSet() },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NovaColors.Primary),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) { Text(if (selected.size == visible.size) "Deselect all" else "Select all", fontSize = 12.sp) }
+                Button(
+                    onClick = {
+                        onDeleteMany(visible.filter { selected.contains(it.id) })
+                        selected = emptySet()
+                        selecting = false
+                        refresh++
+                    },
+                    enabled = selected.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = NovaColors.Danger, contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) { Text("Delete (${selected.size})", fontSize = 12.sp) }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         if (visible.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = NovaColors.Surface), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -275,7 +308,12 @@ private fun DownloadsTab(
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(visible) { d -> DownloadRow(d, ctx, refresh, onManualDownload, onCancel, onPlay, onDelete) }
+                items(visible) { d ->
+                    DownloadRow(d, ctx, refresh, onManualDownload, onCancel, onPlay, onDelete,
+                        selecting, selected.contains(d.id)) { checked ->
+                        selected = if (checked) selected + d.id else selected - d.id
+                    }
+                }
             }
         }
     }
@@ -306,6 +344,9 @@ private fun DownloadRow(
     onCancel: (Int) -> Unit,
     onPlay: (Delivery) -> Unit,
     onDelete: (Delivery) -> Unit,
+    selecting: Boolean = false,
+    isSelected: Boolean = false,
+    onCheck: (Boolean) -> Unit = {},
 ) {
     var state by remember(d.id, refresh) { mutableStateOf<WorkInfo.State?>(null) }
     var pct by remember(d.id, refresh) { mutableStateOf(0) }
@@ -342,6 +383,17 @@ private fun DownloadRow(
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selecting) {
+                    androidx.compose.material3.Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = onCheck,
+                        colors = androidx.compose.material3.CheckboxDefaults.colors(
+                            checkedColor = NovaColors.Primary,
+                            uncheckedColor = NovaColors.Muted,
+                        ),
+                    )
+                    Spacer(Modifier.size(8.dp))
+                }
                 Box(
                     Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(NovaColors.SurfaceAlt),
                     contentAlignment = Alignment.Center,

@@ -45,7 +45,7 @@ class DownloadWorker(
                 val remain = 700 - (System.currentTimeMillis() - shownAt)
                 if (remain > 0) kotlinx.coroutines.delay(remain)
                 if (auto) {
-                    Gallery.save(applicationContext, name, cache.readBytes())
+                    Gallery.saveFile(applicationContext, name, cache)
                     Prefs.markDownloaded(applicationContext, id)
                     Notifications.show(applicationContext, id, "Downloaded ✓", "$title · saved to gallery")
                 }
@@ -53,10 +53,15 @@ class DownloadWorker(
                 Api.token = Prefs.token(applicationContext)
                 Api.ack(id)
                 Result.success(workDataOf(KEY_ID to id, PROGRESS to 100))
-            } catch (e: Exception) {
-                val msg = e.message ?: "Download failed"
-                if (runAttemptCount < 5) Result.retry()
-                else Result.failure(workDataOf(KEY_ID to id, "error" to msg.take(160)))
+            } catch (e: Throwable) {
+                // OOM / SecurityException / network — all surface as a clear error.
+                val msg = e.message ?: e::class.java.simpleName
+                if (runAttemptCount < 2) {
+                    setProgressAsync(workDataOf(PROGRESS to 0, SPEED to "Retrying…"))
+                    Result.retry()
+                } else {
+                    Result.failure(workDataOf(KEY_ID to id, "error" to msg.take(160)))
+                }
             }
         }
     }

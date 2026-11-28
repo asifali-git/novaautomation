@@ -120,6 +120,8 @@ class MainActivity : ComponentActivity() {
         var quality by remember { mutableStateOf(1080) }
         var manageBusy by remember { mutableStateOf(false) }
         var manageMsg by remember { mutableStateOf<String?>(null) }
+        // Persist rule edits across recompositions (taskList is rebuilt every frame).
+        var ruleOverrides by remember { mutableStateOf<Map<Int, Triple<Boolean, String, Boolean>>>(emptyMap()) }
         var fileSaved by remember { mutableStateOf(false) }
         var workId by remember { mutableStateOf<java.util.UUID?>(null) }
 
@@ -240,6 +242,15 @@ class MainActivity : ComponentActivity() {
                         DownloadQueue.cancel(this@MainActivity, d.id)
                         loadDeliveries()
                     },
+                    onDeleteMany = { list ->
+                        list.forEach { d ->
+                            Gallery.delete(this@MainActivity, d.fileName)
+                            Prefs.clearDownloaded(this@MainActivity, d.id)
+                            Prefs.markHidden(this@MainActivity, d.id)
+                            DownloadQueue.cancel(this@MainActivity, d.id)
+                        }
+                        loadDeliveries()
+                    },
                     onAutoChange = { auto = it; Prefs.setAutoDownload(this@MainActivity, it) },
                     onLogout = {
                         Prefs.clear(this@MainActivity)
@@ -312,9 +323,12 @@ class MainActivity : ComponentActivity() {
                 },
                 taskList = platforms.flatMap { p ->
                     p.tasks.map { t ->
+                        val ov = ruleOverrides[t.id]
                         com.nova.mobile.ui.ManagedTask(
                             t.id, t.name, t.sourceUrl,
-                            t.sendToApp, t.appFile, t.uploadSocial,
+                            ov?.first ?: t.sendToApp,
+                            ov?.second ?: t.appFile,
+                            ov?.third ?: t.uploadSocial,
                         )
                     }
                 },
@@ -329,7 +343,7 @@ class MainActivity : ComponentActivity() {
                         when (val r = Api.setDeliveryRule(t.id, rule)) {
                             is Api.Result.Ok -> {
                                 manageMsg = "Rule saved: ${if (!send) "off" else file}, upload ${if (upload) "on" else "off"}"
-                                t.sendToApp = send; t.appFile = file; t.uploadSocial = upload
+                                ruleOverrides = ruleOverrides + (t.id to Triple(send, file, upload))
                             }
                             is Api.Result.Err -> manageMsg = r.message
                         }
