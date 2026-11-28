@@ -357,8 +357,8 @@ private fun DownloadRow(
                 }
                 when {
                     saved || state == WorkInfo.State.SUCCEEDED -> {
-                        IconButton(onClick = { onPlay(d) }) {
-                            Icon(androidx.compose.material.icons.Icons.Default.PlayArrow, "Play", tint = NovaColors.Primary)
+                        TextButton(onClick = { onPlay(d) }) {
+                            Text("▶ Play", color = NovaColors.Primary, fontSize = 12.sp)
                         }
                         IconButton(onClick = {
                             try { ctx.startActivity(Intent(Intent.ACTION_GET_CONTENT).apply { type = "video/*" }) } catch (_: Exception) {}

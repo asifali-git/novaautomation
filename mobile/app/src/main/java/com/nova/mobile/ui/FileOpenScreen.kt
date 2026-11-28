@@ -143,12 +143,7 @@ fun FileOpenScreen(
                                     Text("Saved to Movies/NOVA", color = NovaColors.Muted, fontSize = 12.sp)
                                 }
                                 IconButton(onClick = onPlay) {
-                                    Icon(
-                                        androidx.compose.material.icons.Icons.Default.PlayArrow,
-                                        "Play",
-                                        tint = NovaColors.Primary,
-                                        modifier = Modifier.size(26.dp),
-                                    )
+                                    Text("▶ Play", color = NovaColors.Primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
                                 IconButton(onClick = {
                                     try { ctx.startActivity(Intent(Intent.ACTION_GET_CONTENT).apply { type = "video/*" }) } catch (_: Exception) {}
