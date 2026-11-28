@@ -170,16 +170,23 @@ class MainActivity : ComponentActivity() {
         }
 
         fun registerFcm() {
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                Api.token = Prefs.token(this@MainActivity)
-                if (Api.token.isBlank()) return@addOnSuccessListener
-                scope.launch {
-                    when (val r = Api.registerDevice(token, Prefs.deviceId(this@MainActivity))) {
-                        is Api.Result.Ok -> loadDeliveries()
-                        is Api.Result.Err -> {}
+            if (Api.token.isBlank()) return
+            val deviceId = Prefs.deviceId(this@MainActivity)
+            FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token ->
+                    scope.launch {
+                        when (val r = Api.registerDevice(token, deviceId)) {
+                            is Api.Result.Ok -> {
+                                android.widget.Toast.makeText(this@MainActivity, "Device registered", android.widget.Toast.LENGTH_SHORT).show()
+                                loadDeliveries()
+                            }
+                            is Api.Result.Err -> android.widget.Toast.makeText(this@MainActivity, "Register failed: ${r.message}", android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
-            }
+                .addOnFailureListener { e ->
+                    android.widget.Toast.makeText(this@MainActivity, "FCM token failed: ${e.message ?: e::class.java.simpleName}", android.widget.Toast.LENGTH_LONG).show()
+                }
         }
 
         // Register FCM + pull pending every time the app opens — fixes the
