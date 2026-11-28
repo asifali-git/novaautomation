@@ -33,4 +33,26 @@ object Gallery {
             MediaScannerConnection.scanFile(ctx, arrayOf(fileName), arrayOf("video/mp4"), null)
         }
     }
+
+    /** Find a saved video in Movies/NOVA by its displayed file name. */
+    fun find(ctx: Context, fileName: String): android.net.Uri? {
+        val name = fileName.substringBeforeLast('.')
+        val projection = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME)
+        val sel = "${MediaStore.Video.Media.DISPLAY_NAME} LIKE ?"
+        val args = arrayOf("$name%")
+        val c = ctx.contentResolver.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            projection, sel, args,
+            "${MediaStore.Video.Media.DATE_ADDED} DESC",
+        ) ?: return null
+        c.use {
+            if (it.moveToFirst()) {
+                val id = it.getLong(it.getColumnIndexOrThrow(MediaStore.Video.Media._ID))
+                return android.content.ContentUris.withAppendedId(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id,
+                )
+            }
+        }
+        return null
+    }
 }

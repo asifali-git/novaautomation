@@ -47,6 +47,12 @@ object Prefs {
         sp(ctx).edit().putStringSet(DONE, set).apply()
     }
 
-    fun isDownloaded(ctx: Context, id: Int): Boolean =
-        sp(ctx).getStringSet(DONE, emptySet())?.contains(id.toString()) == true
+    fun isDownloaded(ctx: Context, id: Int, fileName: String = ""): Boolean {
+        val flagged = sp(ctx).getStringSet(DONE, emptySet())?.contains(id.toString()) == true
+        if (!flagged && fileName.isNotBlank()) {
+            // App updated or prefs cleared — fall back to the actual saved file.
+            return Gallery.find(ctx, fileName) != null
+        }
+        return flagged
+    }
 }

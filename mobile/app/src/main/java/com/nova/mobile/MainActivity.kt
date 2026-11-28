@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
         data class Timeline(val video: com.nova.mobile.Video) : Screen()
         data object Manage : Screen()
         data class FileOpen(val id: Int, val title: String, val url: String, val fileName: String) : Screen()
+        data class Player(val uri: android.net.Uri, val title: String) : Screen()
     }
 
     @Composable
@@ -231,6 +232,11 @@ class MainActivity : ComponentActivity() {
                     },
                     onManualDownload = { DownloadQueue.enqueue(this@MainActivity, it, true) },
                     onCancel = { DownloadQueue.cancel(this@MainActivity, it) },
+                    onPlay = { d ->
+                        Gallery.find(this@MainActivity, d.fileName)?.let { uri ->
+                            go(Screen.Player(uri, d.title.ifBlank { d.fileName }))
+                        }
+                    },
                     onAutoChange = { auto = it; Prefs.setAutoDownload(this@MainActivity, it) },
                     onLogout = {
                         Prefs.clear(this@MainActivity)
@@ -340,8 +346,18 @@ class MainActivity : ComponentActivity() {
                     workId = DownloadQueue.enqueue(this@MainActivity, d, true)
                 },
                 onCancel = { DownloadQueue.cancel(this@MainActivity, s.id) },
+                onPlay = {
+                    Gallery.find(this@MainActivity, s.fileName)?.let { uri ->
+                        go(Screen.Player(uri, s.title.ifBlank { s.fileName }))
+                    }
+                },
                 workId = workId,
                 ctx = this@MainActivity,
+            )
+            is Screen.Player -> com.nova.mobile.ui.PlayerScreen(
+                uri = s.uri,
+                title = s.title,
+                onBack = { goBack() },
             )
         }
     }

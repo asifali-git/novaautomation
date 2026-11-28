@@ -61,6 +61,7 @@ fun FileOpenScreen(
     onBack: () -> Unit,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
+    onPlay: () -> Unit,
     workId: java.util.UUID?,
     ctx: Context,
 ) {
@@ -68,7 +69,7 @@ fun FileOpenScreen(
     var pct by remember { mutableStateOf(0) }
     var speed by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    val saved = Prefs.isDownloaded(ctx, id)
+    val saved = Prefs.isDownloaded(ctx, id, fileName)
 
     LaunchedEffect(workId) {
         if (workId == null) return@LaunchedEffect
@@ -141,9 +142,17 @@ fun FileOpenScreen(
                                     Text("Downloaded", color = NovaColors.Online, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                                     Text("Saved to Movies/NOVA", color = NovaColors.Muted, fontSize = 12.sp)
                                 }
+                                IconButton(onClick = onPlay) {
+                                    Icon(
+                                        androidx.compose.material.icons.Icons.Default.PlayArrow,
+                                        "Play",
+                                        tint = NovaColors.Primary,
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                }
                                 IconButton(onClick = {
                                     try { ctx.startActivity(Intent(Intent.ACTION_GET_CONTENT).apply { type = "video/*" }) } catch (_: Exception) {}
-                                }) { Icon(Icons.Default.Folder, "Open file", tint = NovaColors.Primary) }
+                                }) { Icon(Icons.Default.Folder, "Open file", tint = NovaColors.OnSurface) }
                             }
                         }
                         running -> {

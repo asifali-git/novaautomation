@@ -92,6 +92,7 @@ fun HomeScreen(
     onSync: () -> Unit,
     onManualDownload: (Delivery) -> Unit,
     onCancel: (Int) -> Unit,
+    onPlay: (Delivery) -> Unit,
     onAutoChange: (Boolean) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -153,7 +154,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 HomeTab.PLATFORMS -> PlatformsTab(platforms, loading, onPlatform, onManage)
-                HomeTab.DOWNLOADS -> DownloadsTab(deliveries, onSync, onManualDownload, onCancel, ctx)
+                HomeTab.DOWNLOADS -> DownloadsTab(deliveries, onSync, onManualDownload, onCancel, onPlay, ctx)
                 HomeTab.SETTINGS -> SettingsTab(autoDownload, onAutoChange, onLogout, username)
             }
         }
@@ -253,6 +254,7 @@ private fun DownloadsTab(
     onSync: () -> Unit,
     onManualDownload: (Delivery) -> Unit,
     onCancel: (Int) -> Unit,
+    onPlay: (Delivery) -> Unit,
     ctx: Context,
 ) {
     var refresh by remember { mutableStateOf(0) }
@@ -280,7 +282,7 @@ private fun DownloadsTab(
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(deliveries) { d -> DownloadRow(d, ctx, refresh, onManualDownload, onCancel) }
+                items(deliveries) { d -> DownloadRow(d, ctx, refresh, onManualDownload, onCancel, onPlay) }
             }
         }
     }
@@ -297,12 +299,13 @@ private fun DownloadRow(
     refresh: Int,
     onManualDownload: (Delivery) -> Unit,
     onCancel: (Int) -> Unit,
+    onPlay: (Delivery) -> Unit,
 ) {
     var state by remember(d.id, refresh) { mutableStateOf<WorkInfo.State?>(null) }
     var pct by remember(d.id, refresh) { mutableStateOf(0) }
     var speed by remember(d.id, refresh) { mutableStateOf("") }
     var error by remember(d.id, refresh) { mutableStateOf("") }
-    val saved = Prefs.isDownloaded(ctx, d.id)
+    val saved = Prefs.isDownloaded(ctx, d.id, d.fileName)
 
     LaunchedEffect(d.id, refresh) {
         WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(DownloadQueue.name(d.id))
@@ -354,6 +357,9 @@ private fun DownloadRow(
                 }
                 when {
                     saved || state == WorkInfo.State.SUCCEEDED -> {
+                        IconButton(onClick = { onPlay(d) }) {
+                            Icon(androidx.compose.material.icons.Icons.Default.PlayArrow, "Play", tint = NovaColors.Primary)
+                        }
                         IconButton(onClick = {
                             try { ctx.startActivity(Intent(Intent.ACTION_GET_CONTENT).apply { type = "video/*" }) } catch (_: Exception) {}
                         }) { Icon(Icons.Default.Folder, "Open file", tint = NovaColors.Primary) }
