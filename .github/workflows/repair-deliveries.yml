@@ -1,0 +1,21 @@
+name: repair-deliveries
+
+# Replace expired delivery URLs (tmpfiles/catbox) with permanent GitHub Release
+# URLs so the app can actually download them.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CF_API_TOKEN }}
+          accountId: ${{ secrets.CF_ACCOUNT_ID }}
+          workingDirectory: worker
+          command: d1 execute novaautomation --remote --command="UPDATE deliveries SET catbox_url='https://github.com/asifali-git/novaautomation/releases/download/nova-delivery-1795864705/final_edit.mp4', pushed_at=NULL WHERE catbox_url LIKE '%tmpfiles%' AND (file_name LIKE '%edited%' OR file_name LIKE '%final%'); UPDATE deliveries SET catbox_url='https://github.com/asifali-git/novaautomation/releases/download/nova-delivery-1795864709/src.mp4', pushed_at=NULL WHERE catbox_url LIKE '%tmpfiles%' AND (file_name LIKE '%raw%' OR file_name LIKE '%src%'); SELECT id,file_name,status,catbox_url,pushed_at FROM deliveries ORDER BY id;"
