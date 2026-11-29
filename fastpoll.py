@@ -278,6 +278,33 @@ def _fb_session(uid=None):
     return s
 
 
+def _fb_single_video(url: str):
+    """A direct FB reel/share URL -> [(created_ts, video_id)] or None."""
+    m = re.search(r"/reel/(\d{10,})", url)
+    if m:
+        return [(int(time.time()), m.group(1))]
+    # /share/r/<shortcode> — resolve to the real reel id via yt-dlp metadata.
+    m = re.search(r"/share/r/([A-Za-z0-9_-]+)", url)
+    if m:
+        try:
+            ydl_opts = {
+                "quiet": True, "no_warnings": True, "skip_download": True,
+                "extract_flat": True,
+            }
+            cookiefile = _cookie_file("facebook", 0)
+            if cookiefile:
+                ydl_opts["cookiefile"] = cookiefile
+            import yt_dlp
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+            vid = str(info.get("id") or "")
+            if vid.isdigit():
+                return [(int(time.time()), vid)]
+        except Exception as exc:
+            log.warning("fb single resolve failed: %s", str(exc)[:120])
+    return None
+
+
 def _fb_parse_feed(h):
     """(creation_time, video_id) pairs from the reels feed HTML.
 
@@ -946,9 +973,15 @@ def _check_task(t, new_ids, fetch_fb=True, undispached=None):
 
     nodes = None      # FB: [(created_ts, video_id), ...]
     items = None      # others: [{id, title, url}, ...] newest-first
+    page = ""
     try:
         if is_fb:
-            page, nodes = _fb_fetch_feed(url, uid)
+            single = _fb_single_video(url)
+            if single:
+                nodes = single
+                page = "single"
+            else:
+                page, nodes = _fb_fetch_feed(url, uid)
             if not nodes:
                 raise ValueError(f"page '{page}': no feed cards")
         elif platform in ("tiktok", "instagram"):
