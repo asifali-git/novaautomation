@@ -71,8 +71,13 @@ def ensure_mp4(src: Path, dst: Path) -> Path:
         return dst
 
     dst.unlink(missing_ok=True)
+    # Re-encode: libx264 + aac. Cap at 1080p height, keep original fps (no -r).
+    streams = probe(src).get("streams") or []
+    h = int(streams[0].get("height", 0)) if streams else 0
+    args = ["-vf", "scale=-2:1080"] if h > 1080 else []
     cmd_enc = [
         ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(src),
+        *args,
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
         "-movflags", "+faststart", str(dst),
