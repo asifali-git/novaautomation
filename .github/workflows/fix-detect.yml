@@ -1,0 +1,19 @@
+name: fix-detect
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CF_API_TOKEN }}
+          accountId: ${{ secrets.CF_ACCOUNT_ID }}
+          workingDirectory: worker
+          command: d1 execute novaautomation --remote --command="INSERT INTO settings (user_id,key,value,updated_at) VALUES (0,'max_secs','200',strftime('%s','now')*1000) ON CONFLICT(user_id,key) DO UPDATE SET value='200', updated_at=excluded.updated_at; DELETE FROM tasks WHERE id=20; SELECT id,name,platform,status FROM tasks;"
