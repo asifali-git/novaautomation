@@ -1,0 +1,51 @@
+name: test-fb-download
+
+# Test whether Facebook reel download works from a GitHub runner.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install yt-dlp
+        run: pip install -q yt-dlp
+      - name: Test FB reel download
+        env:
+          FB_SOURCE_COOKIES_B64: ${{ secrets.FB_SOURCE_COOKIES_B64 }}
+        run: |
+          if [ -n "$FB_SOURCE_COOKIES_B64" ]; then
+            echo "$FB_SOURCE_COOKIES_B64" | base64 -d > /tmp/fbcookies.txt
+            echo "cookies decoded: $(wc -c < /tmp/fbcookies.txt) bytes"
+            head -c 120 /tmp/fbcookies.txt | cat -v
+            echo ""
+          else
+            echo "no FB cookies secret"
+          fi
+          echo "=== download without cookies ==="
+          yt-dlp --no-warnings -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b" \
+            --merge-output-format mp4 -o /tmp/fbtest.mp4 \
+            "https://www.facebook.com/share/r/1E1fKJWBci/" 2>&1 | tail -5 || true
+          if [ -f /tmp/fbtest.mp4 ]; then
+            echo "DOWNLOAD OK: $(stat -c%s /tmp/fbtest.mp4) bytes"
+          else
+            echo "DOWNLOAD FAILED"
+          fi
+          echo "=== download with cookies ==="
+          if [ -s /tmp/fbcookies.txt ]; then
+            yt-dlp --no-warnings --cookies /tmp/fbcookies.txt \
+              -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b" \
+              --merge-output-format mp4 -o /tmp/fbtest_c.mp4 \
+              "https://www.facebook.com/share/r/1E1fKJWBci/" 2>&1 | tail -5 || true
+            if [ -f /tmp/fbtest_c.mp4 ]; then
+              echo "DOWNLOAD WITH COOKIES OK: $(stat -c%s /tmp/fbtest_c.mp4) bytes"
+            else
+              echo "DOWNLOAD WITH COOKIES FAILED"
+            fi
+          fi
