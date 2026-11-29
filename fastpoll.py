@@ -291,9 +291,8 @@ def _fb_single_video(url: str):
                 "quiet": True, "no_warnings": True, "skip_download": True,
                 "extract_flat": True,
             }
-            cookiefile = _cookie_file("facebook", 0)
-            if cookiefile:
-                ydl_opts["cookiefile"] = cookiefile
+            # Single public reels resolve without cookies; the hub's FB cookie
+            # file is JSON (not Netscape) and breaks yt-dlp here.
             import yt_dlp
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(url, download=False)
