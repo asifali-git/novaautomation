@@ -115,15 +115,6 @@ export async function sendDeliveryPush(env, { token, delivery }) {
       },
       android: {
         priority: 'high',
-        notification: {
-          title: String(delivery.title || delivery.file_name || 'New video'),
-          body: 'Tap to download · auto-save enabled',
-          // alarm-like: the APK defines this channel with sound + vibration.
-          channel_id: 'nova_video_alarm',
-          notification_priority: 'PRIORITY_MAX',
-          default_sound: true,
-          default_vibrate_timings: true,
-        },
       },
     },
   };
