@@ -94,6 +94,10 @@ def _yt_attempts(url):
     u = (url or "").lower()
     if "youtube.com" in u or "youtu.be" in u:
         return [
+            ({"extractor_args": {"youtube": {"player_client": ["tv_embedded"]}}},
+             "bv*+ba/b", False),
+            ({"extractor_args": {"youtube": {"player_client": ["mweb"]}}},
+             "bv*+ba/b", False),
             ({"extractor_args": {"youtube": {"player_client": ["web"]}}}, "bv*+ba/b", True),
             ({"extractor_args": {"youtube": {"player_client": ["visionos"]}}},
              "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b", False),
