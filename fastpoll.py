@@ -289,7 +289,6 @@ def _fb_single_video(url: str):
         try:
             ydl_opts = {
                 "quiet": True, "no_warnings": True, "skip_download": True,
-                "extract_flat": True,
             }
             # Single public reels resolve without cookies; the hub's FB cookie
             # file is JSON (not Netscape) and breaks yt-dlp here.
