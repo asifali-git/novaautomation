@@ -123,7 +123,7 @@ jobs:
           ANALYZE: ${{ vars.ANALYZE || 'true' }}
           VOICEOVER: ${{ vars.VOICEOVER || 'true' }}
           STRICT_EDIT: ${{ vars.STRICT_EDIT || 'true' }}
-          MAX_SECS: ${{ vars.MAX_SECS || '60' }}
+          MAX_SECS: ${{ vars.MAX_SECS || '200' }}
           PRIVACY: ${{ vars.PRIVACY || 'public' }}
           FB_PAGE_URL: ${{ vars.FB_PAGE_URL || '' }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
