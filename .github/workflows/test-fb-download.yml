@@ -21,12 +21,25 @@ jobs:
           FB_SOURCE_COOKIES_B64: ${{ secrets.FB_SOURCE_COOKIES_B64 }}
         run: |
           if [ -n "$FB_SOURCE_COOKIES_B64" ]; then
-            echo "$FB_SOURCE_COOKIES_B64" | base64 -d > /tmp/fbcookies.txt
+            echo "$FB_SOURCE_COOKIES_B64" | base64 -d > /tmp/fb_cookies.json
+            python3 -c '
+          import json
+          try:
+              data = json.load(open("/tmp/fb_cookies.json"))
+              if isinstance(data, dict) and "cookies" in data:
+                  data = data["cookies"]
+              lines = ["# Netscape HTTP Cookie File"]
+              for c in data:
+                  domain = c.get("domain","")
+                  if not domain.startswith("."): domain = "." + domain.lstrip(".")
+                  lines.append("\t".join([domain,"TRUE",c.get("path","/"),"TRUE",
+                      str(int(c.get("expires", 0) or 0)), c.get("name",""), c.get("value","")]))
+              open("/tmp/fbcookies.txt","w").write("\n".join(lines))
+              print("converted", len(data), "cookies")
+          except Exception as e:
+              print("convert failed:", str(e)[:120])
+          '
             echo "cookies decoded: $(wc -c < /tmp/fbcookies.txt) bytes"
-            head -c 120 /tmp/fbcookies.txt | cat -v
-            echo ""
-          else
-            echo "no FB cookies secret"
           fi
           echo "=== download without cookies ==="
           yt-dlp --no-warnings -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b" \
