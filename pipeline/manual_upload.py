@@ -98,7 +98,22 @@ def download_best(url, out_dir="work"):
             "max_filesize": 500 * 1024 * 1024,
             "socket_timeout": 30,
             "retries": 3,
+            "http_headers": {
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/131.0.0.0 Safari/537.36"
+                ),
+                "Accept-Language": "en-GB,en;q=0.9",
+            },
         }
+        # UK Webshare proxy for YouTube (datacenter IP bot-check bypass).
+        proxy = (
+            os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
+            os.getenv("WEBSHARE_PROXY") or ""
+        ).strip()
+        if is_yt and proxy:
+            opts["proxy"] = proxy
         if use_cookies:
             cookies_file = os.getenv("COOKIES_FILE", "")
             if cookies_file and os.path.exists(cookies_file):
