@@ -60,6 +60,7 @@ jobs:
       - name: Decode cookies
         env:
           COOKIE_B64: ${{ secrets.COOKIE_B64 }}
+          NOVA_PROXY: ${{ secrets.NOVA_PROXY }}
         run: |
           if [ -n "$COOKIE_B64" ]; then
             echo "$COOKIE_B64" | base64 -d > cookies.txt
@@ -131,6 +132,7 @@ jobs:
           FB_PAGES_JSON: ${{ secrets.FB_PAGES_JSON }}
           YT_API_URL: ${{ secrets.YT_API_URL }}
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
+          NOVA_PROXY: ${{ secrets.NOVA_PROXY }}
           FASTSAVER_API_KEY: ${{ secrets.FASTSAVER_API_KEY }}
         run: |
           ids="${{ inputs.video_ids }}"

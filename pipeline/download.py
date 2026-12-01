@@ -15,6 +15,27 @@ FASTSAVER_BASE = "https://api.fastsaver.io/v1"
 FS_DEAD_CODES = (401, 402, 403, 429)
 
 
+def _proxy_opt():
+    """Webshare UK proxy (or any HTTP proxy) for yt-dlp / requests.
+
+    Env: NOVA_PROXY = http://user:pass@host:port
+    Region realism comes from the proxy's UK exit IP + en-GB headers.
+    """
+    value = (
+        os.getenv("NOVA_PROXY")
+        or os.getenv("PROXY_URL")
+        or os.getenv("WEBSHARE_PROXY")
+        or ""
+    ).strip()
+    return {"proxy": value} if value else {}
+
+
+def _proxy_requests():
+    """Same proxy as requests proxies dict (excludes local worker calls)."""
+    p = _proxy_opt().get("proxy")
+    return {"http": p, "https": p} if p else {}
+
+
 def _cookies_opt():
     """Optional cookies file (base64-decoded to a temp path by the workflow)."""
     path = os.getenv("COOKIES_FILE")
@@ -132,6 +153,16 @@ def download(url, out_dir="work"):
         "socket_timeout": 30,
         # Prefer a single progressive file when possible (lower peak RAM).
         "prefer_free_formats": False,
+        # UK proxy exit IP + matching headers -> looks like a real London user.
+        **_proxy_opt(),
+        "http_headers": {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/131.0.0.0 Safari/537.36"
+            ),
+            "Accept-Language": "en-GB,en;q=0.9",
+        },
     }
     last_err = None
     info = None

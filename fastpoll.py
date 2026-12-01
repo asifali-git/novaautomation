@@ -83,6 +83,13 @@ def patch_task(task_id, **fields):
         pass
 
 
+def _proxy_url():
+    return (
+        os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
+        os.getenv("WEBSHARE_PROXY") or ""
+    ).strip() or None
+
+
 def flat_recent(url, cookiefile=None, proxy=None, n=5):
     """Up to n newest entries of a channel/playlist — flat, no download.
 
@@ -983,9 +990,9 @@ def _check_task(t, new_ids, fetch_fb=True, undispached=None):
             if not nodes:
                 raise ValueError(f"page '{page}': no feed cards")
         elif platform in ("tiktok", "instagram"):
-            items = flat_recent(url, cookiefile=_cookie_file(platform, uid))
+            items = flat_recent(url, cookiefile=_cookie_file(platform, uid), proxy=_proxy_url())
         elif platform == "youtube" or "youtube.com" in (url or "") or "youtu.be" in (url or ""):
-            items = flat_recent(_yt_tab_url(url), cookiefile=_yt_cookiefile())
+            items = flat_recent(_yt_tab_url(url), cookiefile=_yt_cookiefile(), proxy=_proxy_url())
         else:
             items = flat_recent(url)
         if t.get("last_error"):

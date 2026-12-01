@@ -22,4 +22,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           FB_SOURCE_COOKIES_B64: ${{ secrets.FB_SOURCE_COOKIES_B64 }}
           MAX_SECS: ${{ vars.MAX_SECS || '200' }}
+          NOVA_PROXY: ${{ secrets.NOVA_PROXY }}
         run: python fastpoll.py --check
