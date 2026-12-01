@@ -337,36 +337,21 @@ def fit_segments_to_voices(plan, voice_wavs, src_duration=None):
     print(f"[fit] total timeline: {t:.2f}s (source={src_duration:.2f}s)")
 
 
-def build_meta(plan, info):
-    """Build upload metadata from AI plan (fallback: OpenRouter)."""
+def build_meta(plan, info, *, fresh=True):
+    """Build upload metadata: FRESH AI per video (no fact vault / templates)."""
+    title_hint = (plan.get("title") or info.get("title") or "Short")
+    desc_hint = (plan.get("description") or info.get("description") or "")
     meta = {
-        "title": (plan.get("title") or info.get("title") or "Short")[:95],
-        "description": (plan.get("description") or info.get("description") or ""),
+        "title": title_hint[:95],
+        "description": desc_hint[:1000],
         "tags": plan.get("tags") or [],
         "hashtags": plan.get("hashtags") or [],
+        "caption": "",
     }
-    # Append narration to description for context/SEO.
-    narrs = [s["narration"] for s in plan["segments"] if (s.get("narration") or "").strip()]
-    if narrs:
-        meta["description"] = (meta["description"] + "\n\n" + " ".join(narrs))[:4800]
-    if meta["hashtags"]:
-        meta["description"] = (meta["description"] + "\n\n" + " ".join(meta["hashtags"]))[:4800]
-    # If plan gave no title, use OpenRouter metadata.
-    if not plan.get("title") and OPENROUTER_KEY:
-        try:
-            m = md.make_metadata(meta["title"], info.get("description") or "", meta["tags"])
-            meta.update(m)
-        except Exception as e:
-            print(f"[warn] metadata fallback failed: {e}", file=sys.stderr)
-    # Near-duplicate guard: never ship the same/paraphrased title twice.
-    try:
-        meta["title"] = md.ensure_unique_title(
-            meta["title"],
-            description=meta.get("description", ""),
-            tags=meta.get("tags"),
-        )
-    except Exception as e:
-        print(f"[warn] title dedup failed: {e}", file=sys.stderr)
+    if fresh:
+        from fresh_meta import apply_fresh
+        meta = apply_fresh(meta, title_hint, desc_hint)
+    return meta
     return meta
 
 
