@@ -1,0 +1,48 @@
+"""Test YouTube download through the Webshare UK proxy from a GitHub runner."""
+
+name: test-yt-proxy
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install deps
+        run: pip install -q yt-dlp
+      - name: Test yt-dlp with proxy
+        env:
+          NOVA_PROXY: ${{ secrets.NOVA_PROXY }}
+          COOKIE_B64: ${{ secrets.COOKIE_B64 }}
+        run: |
+          if [ -n "$COOKIE_B64" ]; then
+            echo "$COOKIE_B64" | base64 -d > cookies.txt
+            echo "COOKIES_FILE=cookies.txt" >> "$GITHUB_ENV"
+          fi
+          echo "=== without proxy ==="
+          yt-dlp --no-warnings --quiet --skip-download --print "%(title)s" \
+            --playlist-end 1 "https://www.youtube.com/@Jacksparow-s5y/shorts" 2>&1 | head -c 200 || true
+          echo ""
+          echo "=== with UK proxy ==="
+          export NOVA_PROXY="$NOVA_PROXY"
+          # proxy is applied inside yt-dlp via --proxy
+          PROXY="${NOVA_PROXY}"
+          yt-dlp --no-warnings --proxy "$PROXY" --quiet --skip-download --print "%(title)s" \
+            --playlist-end 1 "https://www.youtube.com/@Jacksparow-s5y/shorts" 2>&1 | head -c 200 || true
+          echo ""
+          echo "=== single short download with proxy ==="
+          yt-dlp --no-warnings --proxy "$PROXY" --cookies cookies.txt \
+            -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b" \
+            --merge-output-format mp4 -o /tmp/yttest.mp4 \
+            "https://www.youtube.com/shorts/ZwyXX4tnQhg" 2>&1 | tail -5 || true
+          if [ -f /tmp/yttest.mp4 ]; then
+            echo "YT DOWNLOAD WITH PROXY: OK $(stat -c%s /tmp/yttest.mp4) bytes"
+          else
+            echo "YT DOWNLOAD WITH PROXY: FAILED"
+          fi
