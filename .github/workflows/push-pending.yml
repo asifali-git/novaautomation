@@ -1,0 +1,30 @@
+name: push-pending
+
+# Re-push every pending delivery whose FCM push did not reach the device.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Re-push pending deliveries
+        env:
+          WORKER_URL: ${{ secrets.WORKER_URL }}
+          INTERNAL_TOKEN: ${{ secrets.INTERNAL_TOKEN }}
+        run: |
+          pip install -q requests
+          python3 -c '
+          import os, requests
+          base = os.environ["WORKER_URL"].rstrip("/")
+          h = {"x-token": os.environ["INTERNAL_TOKEN"]}
+          r = requests.post(base + "/api/internal/deliveries/push-pending",
+              headers=h, timeout=120)
+          print("PUSH PENDING:", r.status_code, r.text[:400])
+          '
