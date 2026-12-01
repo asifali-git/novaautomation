@@ -1,0 +1,19 @@
+name: inspect-fb-page
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CF_API_TOKEN }}
+          accountId: ${{ secrets.CF_ACCOUNT_ID }}
+          workingDirectory: worker
+          command: d1 execute novaautomation --remote --command="SELECT id,user_id,platform,username,status FROM accounts WHERE platform='facebook'; SELECT id,name,dest_platforms FROM tasks WHERE platform='facebook'; SELECT task_id,send_to_app,app_file,upload_social FROM task_delivery_rules WHERE task_id IN (SELECT id FROM tasks WHERE platform='facebook');"
