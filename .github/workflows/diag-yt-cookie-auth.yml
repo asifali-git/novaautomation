@@ -1,0 +1,83 @@
+name: diag-yt-cookie-auth
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q -r pipeline/requirements.txt
+      - name: Decode cookies safely
+        env:
+          COOKIE_B64: ${{ secrets.COOKIE_B64 }}
+        run: |
+          echo "COOKIE_B64_PRESENT=${COOKIE_B64:+yes}"
+          if [ -n "$COOKIE_B64" ]; then
+            echo "$COOKIE_B64" | base64 -d > "$RUNNER_TEMP/cookies.txt"
+            echo "COOKIES_FILE=$RUNNER_TEMP/cookies.txt" >> "$GITHUB_ENV"
+          fi
+      - name: Safe cookie shape + real source download test
+        env:
+          NOVA_PROXY: ${{ secrets.NOVA_PROXY }}
+          URL_TEST: 'https://www.youtube.com/shorts/IYM6cltcI7U'
+        run: |
+          PYTHONPATH=pipeline python3 -c '
+          import os, sys, json, tempfile, pathlib
+
+          cf = os.environ.get("COOKIES_FILE", "")
+          print("COOKIES_FILE_SET", bool(cf and os.path.exists(cf)))
+          names = []
+          yt_lines = 0
+          fmt = "none"
+          if cf and os.path.exists(cf):
+              raw = pathlib.Path(cf).read_text(encoding="utf-8", errors="replace").strip()
+              fmt = "json" if raw[:1] in ("[", "{") else ("netscape" if "\t" in raw else "unknown")
+              if fmt == "json":
+                  try:
+                      data = json.loads(raw)
+                      data = data.get("cookies") if isinstance(data, dict) and "cookies" in data else data
+                      for c in data or []:
+                          name = str((c or {}).get("name") or "")
+                          domain = str((c or {}).get("domain") or "").lower()
+                          if name: names.append(name)
+                          if "youtube" in domain or "google" in domain: yt_lines += 1
+                  except Exception as e:
+                      print("JSON_PARSE_ERR", str(e)[:100])
+              else:
+                  for line in raw.splitlines():
+                      if not line.strip() or line.startswith("#"): continue
+                      parts = line.split("\t")
+                      if len(parts) >= 7:
+                          if parts[5]: names.append(parts[5])
+                          if "youtube" in parts[0].lower() or "google" in parts[0].lower(): yt_lines += 1
+          print("COOKIE_FORMAT", fmt)
+          print("COOKIE_NAMES_COUNT", len(names))
+          print("YOUTUBE_COOKIE_LINES", yt_lines)
+          print("HAS_LOGIN_INFO", any(n == "LOGIN_INFO" for n in names))
+          print("HAS_SID", any(n == "SID" for n in names))
+          print("HAS_SECURE_1PSID", any(n == "__Secure-1PSID" for n in names))
+          print("HAS_SECURE_3PSID", any(n == "__Secure-3PSID" for n in names))
+          print("HAS_SAPISID", any(n in ("SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID") for n in names))
+          print("COOKIE_NAMES", sorted(set(names))[:50])
+
+          out = tempfile.mkdtemp(prefix="yt_cookie_test_")
+          try:
+              import download
+              path, info = download.download(os.environ["URL_TEST"], out_dir=out)
+              print("DOWNLOAD_OK", bool(path and os.path.exists(path)), os.path.getsize(path) if path and os.path.exists(path) else 0)
+              print("TITLE", str(info.get("title"))[:100])
+          except Exception as e:
+              print("DOWNLOAD_ERR", str(e)[:320])
+          '
