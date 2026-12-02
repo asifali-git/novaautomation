@@ -2385,6 +2385,18 @@ export default {
           return withCors(json({ claimed, job: job || null }));
         }
 
+        // Diagnostic: verify this worker can dispatch GitHub workflows.
+        if (path === '/api/internal/diag/dispatch' && req.method === 'POST') {
+          const body = await readBody(req).catch(() => ({}));
+          const file = body.file === 'process.yml' ? 'process.yml' : 'check.yml';
+          try {
+            await dispatchWorkflow(env, file, body.inputs || {});
+            return withCors(json({ ok: true, file }));
+          } catch (e) {
+            return withCors(json({ ok: false, file, error: e.message || String(e) }), 500);
+          }
+        }
+
         // Fetch a specific manual job by id (no status change)
         const manualGet = path.match(/^\/api\/internal\/manual\/(\d+)$/);
         if (manualGet && req.method === 'GET') {
