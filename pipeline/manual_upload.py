@@ -116,15 +116,16 @@ def download_best(url, out_dir="work"):
         if use_proxy and proxy:
             opts["proxy"] = proxy
         if use_cookies:
-            cookies_file = os.getenv("COOKIES_FILE", "")
-            if cookies_file and os.path.exists(cookies_file):
-                opts["cookiefile"] = cookies_file
-            elif "douyin.com" in (url or "").lower():
+            if "douyin.com" in (url or "").lower():
                 try:
                     from douyin_profile import fresh_cookie_file
                     opts["cookiefile"] = fresh_cookie_file()
                 except Exception as e:
                     print(f"[download] douyin anon cookies failed: {str(e)[:120]}", file=sys.stderr)
+            else:
+                cookies_file = os.getenv("COOKIES_FILE", "")
+                if cookies_file and os.path.exists(cookies_file):
+                    opts["cookiefile"] = cookies_file
         if player_client:
             opts["extractor_args"] = {"youtube": {"player_client": [player_client]}}
         with yt_dlp.YoutubeDL(opts) as ydl:

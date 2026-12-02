@@ -38,17 +38,19 @@ def _proxy_requests():
 def _cookies_opt(url=None):
     """Optional cookies file. Douyin needs fresh anonymous cookies — generated
     by headless Chrome on the runner, no user-supplied cookies required."""
-    path = os.getenv("COOKIES_FILE")
-    if path and os.path.exists(path):
-        return {"cookiefile": path}
     u = (url or "").lower()
     if "douyin.com" in u or "iesdouyin.com" in u:
+        # Prefer fresh, self-generated anonymous cookies over COOKIES_FILE,
+        # which usually holds another platform's (FB/TikTok) session.
         try:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             from douyin_profile import fresh_cookie_file
             return {"cookiefile": fresh_cookie_file()}
         except Exception as e:
             print(f"[download] douyin anonymous cookies failed: {str(e)[:140]}", file=sys.stderr)
+    path = os.getenv("COOKIES_FILE")
+    if path and os.path.exists(path):
+        return {"cookiefile": path}
     return {}
 
 
