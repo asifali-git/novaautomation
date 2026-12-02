@@ -317,6 +317,16 @@
           </div>
 
           <div class="form-group full">
+            <span class="form-label">Processing Mode</span>
+            <select id="q-mode" class="form-input" aria-label="Processing mode">
+              <option value="edited">✂ Edited — AI captions, voiceover, effects</option>
+              <option value="raw">⬆ Raw — original video + fresh AI metadata</option>
+              <option value="both">📦 Both — raw + edited versions</option>
+            </select>
+            <span class="form-hint">Raw = original file with fresh AI title/description/hashtags. Edited = full AI pipeline.</span>
+          </div>
+
+          <div class="form-group full">
             <span class="form-label">Title Override <span class="muted">(optional — AI generates if empty)</span></span>
             <input id="q-title" type="text" class="form-input" placeholder="Leave empty for AI-generated title" />
           </div>

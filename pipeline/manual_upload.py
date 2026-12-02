@@ -432,6 +432,10 @@ def main():
 
     print(f"[manual] job {job_id}: {url}")
     print(f"[manual] destinations: {dest_platforms}")
+    mode = str(job.get("mode") or "edited").strip().lower()
+    if mode not in ("raw", "edited", "both"):
+        mode = "edited"
+    print(f"[manual] processing mode: {mode}")
 
     update_job(job_id, status="downloading")
     work_dir = f"manual_{job_id}"
@@ -447,44 +451,57 @@ def main():
         print(f"[download] {src_path} ({size_kb} KB)")
         print(f"[download] title: {title_hint}")
 
-        # 2. Analyze -> edit plan
-        update_job(job_id, status="analyzing", title=title_hint[:200])
-        needs_ai = "youtube" in plats
-        plan, used_ai = make_plan(src_path, title_hint, strict=needs_ai)
+        # 2. Analyze -> edit plan (raw mode: skip the whole AI edit pipeline).
+        final_path = src_path
+        plan = {"segments": [], "title": "", "description": "", "tags": [], "hashtags": []}
+        used_ai = False
+        if mode in ("edited", "both"):
+            update_job(job_id, status="analyzing", title=title_hint[:200])
+            needs_ai = "youtube" in plats
+            plan, used_ai = make_plan(src_path, title_hint, strict=needs_ai)
+            print(f"[plan] AI edit plan ready ({len(plan['segments'])} segs)")
+        else:
+            print("[raw] skipping AI edit — uploading original with fresh AI metadata")
 
-        # 2b. Detect burned-in captions for removal (crop/delogo).
-        detect_captions(src_path, plan)
-
-        # 2b'. Share plan JSON (download button) + honor user cancel.
-        post_plan("job", job_id, plan)
-        if job_is_cancelled(job_id):
-            print(f"[cancel] job {job_id} cancelled by user — stopping before edit")
-            return
-
-        # 2c. Kokoro voiceover (AI path only).
+        # 2b / 3. AI edit + captions + voiceover (skipped in raw mode).
         voice_wavs = {}
-        if used_ai:
-            update_job(job_id, status="voiceover")
-            voice_wavs = make_voices(plan, work_dir, used_ai=used_ai)
-            if (not voice_wavs
-                    and any((s.get("narration") or "").strip() for s in plan["segments"])):
-                raise RuntimeError("voiceover failed for every segment")
-            # Extend segments so narration plays at natural speed.
-            if voice_wavs:
-                try:
-                    src_dur = an.probe_duration(src_path)
-                except Exception:
-                    src_dur = None
-                fit_segments_to_voices(plan, voice_wavs, src_duration=src_dur)
+        if mode in ("edited", "both"):
+            # 2b. Detect burned-in captions for removal (crop/delogo).
+            detect_captions(src_path, plan)
 
-        # 3. Apply edits via ffmpeg (crop/speed/color/sharpness/captions/narration).
-        update_job(job_id, status="editing")
-        print(f"[edit] applying plan ({len(plan['segments'])} segs, "
-              f"{len(voice_wavs)} voice tracks, "
-              f"{len(plan.get('caption_regions') or [])} caption regions)...")
-        final_path = ap.apply_plan(src_path, plan, workdir=work_dir, voice_wavs=voice_wavs)
-        final_kb = os.path.getsize(final_path) // 1024
-        print(f"[edit] done: {final_path} ({final_kb} KB)")
+            # 2b'. Share plan JSON (download button) + honor user cancel.
+            post_plan("job", job_id, plan)
+            if job_is_cancelled(job_id):
+                print(f"[cancel] job {job_id} cancelled by user — stopping before edit")
+                return
+
+            # 2c. Kokoro voiceover (AI path only).
+            if used_ai:
+                update_job(job_id, status="voiceover")
+                voice_wavs = make_voices(plan, work_dir, used_ai=used_ai)
+                if (not voice_wavs
+                        and any((s.get("narration") or "").strip() for s in plan["segments"])):
+                    raise RuntimeError("voiceover failed for every segment")
+                # Extend segments so narration plays at natural speed.
+                if voice_wavs:
+                    try:
+                        src_dur = an.probe_duration(src_path)
+                    except Exception:
+                        src_dur = None
+                    fit_segments_to_voices(plan, voice_wavs, src_duration=src_dur)
+
+            # 3. Apply edits via ffmpeg (crop/speed/color/sharpness/captions/narration).
+            update_job(job_id, status="editing")
+            print(f"[edit] applying plan ({len(plan['segments'])} segs, "
+                  f"{len(voice_wavs)} voice tracks, "
+                  f"{len(plan.get('caption_regions') or [])} caption regions)...")
+            final_path = ap.apply_plan(src_path, plan, workdir=work_dir, voice_wavs=voice_wavs)
+            final_kb = os.path.getsize(final_path) // 1024
+            print(f"[edit] done: {final_path} ({final_kb} KB)")
+        else:
+            if job_is_cancelled(job_id):
+                print(f"[cancel] job {job_id} cancelled — stopping before upload")
+                return
 
         # 4. Metadata from AI plan.
         update_job(job_id, status="generating_metadata")
@@ -586,6 +603,31 @@ def main():
                     results[p.split(":")[0]] = {"success": False, "error": str(e)}
 
         # 6. Report.
+        # App delivery: push finished file(s) to NOVA app (FCM -> auto-download).
+        try:
+            from catbox_push import upload as deliver_upload, notify as deliver_notify
+            deliver_files = []
+            if mode in ("edited", "both") and final_path != src_path:
+                deliver_files.append(("edited", final_path))
+            if mode in ("raw", "both"):
+                deliver_files.append(("raw", src_path))
+            for kind, fpath in deliver_files:
+                if not os.path.exists(fpath):
+                    continue
+                url = deliver_upload(Path(fpath))
+                deliver_notify({
+                    "catbox_url": url,
+                    "file_name": f"manual-{job_id}-{kind}-{os.path.basename(fpath)}",
+                    "title": meta["title"],
+                    "platform": kind,
+                    "source_url": url,
+                    "size_bytes": os.path.getsize(fpath),
+                    "mime": "video/mp4",
+                }, os.getenv("WORKER_URL", ""), os.getenv("INTERNAL_TOKEN", ""))
+                print(f"[app-delivery] {kind} -> phone")
+        except Exception as exc:
+            print(f"[app-delivery] failed: {str(exc)[:160]}", file=sys.stderr)
+
         results["uploaded_at"] = int(time.time() * 1000)
         update_job(job_id, status="done", result=results, title=meta["title"][:200])
         print(f"[manual] job {job_id} complete!")

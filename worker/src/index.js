@@ -1724,9 +1724,10 @@ export default {
         const destErr = await assertDestOwned(env.DB, gateUser, body.dest_platforms);
         if (destErr) return withCors(json({ error: destErr }, 400));
         const dest = Array.isArray(body.dest_platforms) ? body.dest_platforms.join(',') : (body.dest_platforms || 'youtube');
+        const mode = ['raw', 'edited', 'both'].includes(body.mode) ? body.mode : 'edited';
         const res = await env.DB
-          .prepare('INSERT INTO manual_jobs (url, title, dest_platforms, status, user_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .bind(url, body.title || null, dest, 'queued', gateUser.id, now(), now())
+          .prepare('INSERT INTO manual_jobs (url, title, dest_platforms, mode, status, user_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(url, body.title || null, dest, mode, 'queued', gateUser.id, now(), now())
           .run();
         const job = await env.DB.prepare('SELECT * FROM manual_jobs WHERE id = ?').bind(res.meta?.last_row_id).first();
         // Instant GH trigger (synchronous — result visible in response).

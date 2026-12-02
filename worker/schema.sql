@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS manual_jobs (
   url TEXT NOT NULL,
   title TEXT,
   dest_platforms TEXT NOT NULL DEFAULT 'youtube',
+  mode TEXT NOT NULL DEFAULT 'edited',
   status TEXT NOT NULL DEFAULT 'queued',
   result TEXT,
   error TEXT,

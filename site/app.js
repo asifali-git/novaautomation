@@ -1698,6 +1698,7 @@ $('quick-form')?.addEventListener('submit', async e => {
   e.preventDefault();
   const url = $('q-url').value.trim();
   const title = $('q-title').value.trim() || null;
+  const mode = $('q-mode')?.value || 'edited';
 
   const dest = [];
   if ($('q-youtube')?.checked) {
@@ -1719,7 +1720,7 @@ $('quick-form')?.addEventListener('submit', async e => {
 
     const d = await api('/api/manual/upload', {
       method: 'POST',
-      body: JSON.stringify({ url, title, dest_platforms: dest }),
+      body: JSON.stringify({ url, title, dest_platforms: dest, mode }),
     });
 
     toast('Job queued! Processing will start shortly.');
