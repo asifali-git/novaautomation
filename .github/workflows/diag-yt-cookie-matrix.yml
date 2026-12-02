@@ -1,0 +1,69 @@
+name: diag-yt-cookie-matrix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install deps
+        run: pip install -q yt-dlp
+      - name: Decode cookies
+        env:
+          COOKIE_B64: ${{ secrets.COOKIE_B64 }}
+        run: |
+          echo "$COOKIE_B64" | base64 -d > "$RUNNER_TEMP/cookies.txt"
+          echo "COOKIES_FILE=$RUNNER_TEMP/cookies.txt" >> "$GITHUB_ENV"
+      - name: Safe auth matrix
+        env:
+          NOVA_PROXY: ${{ secrets.NOVA_PROXY }}
+          URL_TEST: 'https://www.youtube.com/shorts/IYM6cltcI7U'
+        run: |
+          python3 -c '
+          import os, yt_dlp
+
+          cf = os.environ["COOKIES_FILE"]
+          proxy = os.environ.get("NOVA_PROXY", "").strip()
+          if proxy and "://" not in proxy:
+              proxy = "http://" + proxy
+
+          def attempt(label, use_proxy, use_cookies, client):
+              opts = {
+                  "quiet": True,
+                  "no_warnings": True,
+                  "noplaylist": True,
+                  "skip_download": True,
+                  "socket_timeout": 20,
+                  "extractor_args": {"youtube": {"player_client": [client]}},
+              }
+              if use_proxy and proxy:
+                  opts["proxy"] = proxy
+              if use_cookies:
+                  opts["cookiefile"] = cf
+              try:
+                  with yt_dlp.YoutubeDL(opts) as y:
+                      info = y.extract_info(os.environ["URL_TEST"], download=False)
+                  print("OK", label, str(info.get("title"))[:60])
+              except Exception as e:
+                  msg = str(e).replace("\n", " ")[:140]
+                  print("ERR", label, msg)
+
+          print("yt-dlp", yt_dlp.version.__version__)
+          attempt("web_noproxy_cookies", False, True, "web")
+          attempt("web_proxy_cookies", True, True, "web")
+          attempt("web_noproxy_nocookies", False, False, "web")
+          attempt("tv_embedded_noproxy_cookies", False, True, "tv_embedded")
+          attempt("tv_embedded_proxy_cookies", True, True, "tv_embedded")
+          attempt("mweb_noproxy_cookies", False, True, "mweb")
+          attempt("web_safari_noproxy_cookies", False, True, "web_safari")
+          attempt("tv_embedded_proxy_nocookies", True, False, "tv_embedded")
+          '
