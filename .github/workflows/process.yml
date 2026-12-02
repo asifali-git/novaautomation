@@ -107,6 +107,8 @@ jobs:
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
           FASTSAVER_API_KEY: ${{ secrets.FASTSAVER_API_KEY }}
           NOVA_PROXY: ${{ secrets.NOVA_PROXY }}
+          YT_PO_TOKEN: ${{ secrets.YT_PO_TOKEN }}
+          YT_VISITOR_DATA: ${{ secrets.YT_VISITOR_DATA }}
         run: |
           echo "=== Processing manual job ${{ inputs.manual_job_id }} ==="
           MANUAL_JOB_ID="${{ inputs.manual_job_id }}" python pipeline/manual_upload.py
@@ -134,6 +136,8 @@ jobs:
           YT_API_URL: ${{ secrets.YT_API_URL }}
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
           NOVA_PROXY: ${{ secrets.NOVA_PROXY }}
+          YT_PO_TOKEN: ${{ secrets.YT_PO_TOKEN }}
+          YT_VISITOR_DATA: ${{ secrets.YT_VISITOR_DATA }}
           FASTSAVER_API_KEY: ${{ secrets.FASTSAVER_API_KEY }}
         run: |
           ids="${{ inputs.video_ids }}"

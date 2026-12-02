@@ -130,6 +130,36 @@ def _download_fastsaver(url, out_dir):
     return None
 
 
+def _apply_yt_po_token(extra, client=None):
+    """Inject YouTube PO token / visitor data when provided.
+
+    Env:
+      YT_PO_TOKEN / YOUTUBE_PO_TOKEN  (`TOKEN` or `web+TOKEN`)
+      YT_PO_TOKEN_CLIENT              default web
+      YT_VISITOR_DATA / YOUTUBE_VISITOR_DATA
+    """
+    po = (os.getenv("YT_PO_TOKEN") or os.getenv("YOUTUBE_PO_TOKEN") or "").strip()
+    visitor = (os.getenv("YT_VISITOR_DATA") or os.getenv("YOUTUBE_VISITOR_DATA") or "").strip()
+    if not po and not visitor:
+        return extra
+    out = dict(extra or {})
+    args = dict(out.get("extractor_args") or {})
+    yt = dict(args.get("youtube") or {})
+    player = (yt.get("player_client") or [client or "web"])
+    player0 = str(player[0]) if isinstance(player, list) and player else str(client or "web")
+    if po:
+        if "+" in po:
+            yt.setdefault("po_token", []).append(po)
+        else:
+            token_client = (os.getenv("YT_PO_TOKEN_CLIENT") or player0 or "web").strip() or "web"
+            yt.setdefault("po_token", []).append(f"{token_client}+{po}")
+    if visitor:
+        yt["visitor_data"] = visitor
+    args["youtube"] = yt
+    out["extractor_args"] = args
+    return out
+
+
 def _yt_attempts(url):
     """YouTube: ordered (extra_opts, fmt, use_cookies) attempts.
     web+cookies is the only combo YouTube accepts from datacenter IPs
@@ -138,14 +168,14 @@ def _yt_attempts(url):
     u = (url or "").lower()
     if "youtube.com" in u or "youtu.be" in u:
         return [
-            ({"extractor_args": {"youtube": {"player_client": ["tv_embedded"]}}},
+            (_apply_yt_po_token({"extractor_args": {"youtube": {"player_client": ["tv_embedded"]}}}, "tv_embedded"),
              "bv*+ba/b", False),
-            ({"extractor_args": {"youtube": {"player_client": ["mweb"]}}},
+            (_apply_yt_po_token({"extractor_args": {"youtube": {"player_client": ["mweb"]}}}, "mweb"),
              "bv*+ba/b", False),
-            ({"extractor_args": {"youtube": {"player_client": ["web"]}}}, "bv*+ba/b", True),
-            ({"extractor_args": {"youtube": {"player_client": ["visionos"]}}},
+            (_apply_yt_po_token({"extractor_args": {"youtube": {"player_client": ["web"]}}}, "web"), "bv*+ba/b", True),
+            (_apply_yt_po_token({"extractor_args": {"youtube": {"player_client": ["visionos"]}}}, "visionos"),
              "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b", False),
-            ({"extractor_args": {"youtube": {"player_client": ["android"]}}}, "b[ext=mp4]/b", False),
+            (_apply_yt_po_token({"extractor_args": {"youtube": {"player_client": ["android"]}}}, "android"), "b[ext=mp4]/b", False),
         ]
     return [({}, "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b", True)]
 
@@ -191,7 +221,9 @@ def download(url, out_dir="work"):
 
     attempts = []
     if _is_youtube(url):
-        web_extra = {"extractor_args": {"youtube": {"player_client": ["web"]}}}
+        web_extra = _apply_yt_po_token(
+            {"extractor_args": {"youtube": {"player_client": ["web"]}}}, "web"
+        )
         fmt = "bv*+ba/b"
         # Verified safe order: web + source cookies WITHOUT proxy first;
         # proxy+cookies still tries, but no-proxy is not a secondary bot-check.
