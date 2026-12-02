@@ -36,7 +36,7 @@ jobs:
           with sync_playwright() as p:
               for use_pw in ([None, pw] if pw else [None]):
                   try:
-                      b = p.chromium.launch(headless=True, args=["--no-sandbox"])
+                      b = p.chromium.launch(channel="chrome", headless=True, args=["--no-sandbox"])
                       kw = {"user_agent": ua, "locale": "zh-CN"}
                       if use_pw: kw["proxy"] = use_pw
                       ctx = b.new_context(**kw)
