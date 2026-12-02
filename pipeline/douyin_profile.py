@@ -28,6 +28,55 @@ def _proxy_url() -> str:
     ).strip()
 
 
+def fresh_cookie_file() -> str:
+    """Generate throwaway anonymous Douyin cookies via headless Chrome.
+
+    No user account / pasted cookies needed — the browser simply visits the
+    site and picks up its own msToken/session values, which yt-dlp requires.
+    Returns a temp Netscape cookie-file path.
+    """
+    import os
+    import tempfile
+
+    from playwright.sync_api import sync_playwright
+
+    proxy = _proxy_url()
+    with sync_playwright() as p:
+        launch = dict(headless=True, args=["--no-sandbox", "--disable-blink-features=AutomationControlled"])
+        try:
+            browser = p.chromium.launch(channel="chrome", **launch)
+        except Exception:
+            browser = p.chromium.launch(**launch)
+        ctx_kw = {"user_agent": UA, "locale": "zh-CN"}
+        if proxy:
+            ctx_kw["proxy"] = {"server": proxy}
+        ctx = browser.new_context(**ctx_kw)
+        page = ctx.new_page()
+        page.goto("https://www.douyin.com/", wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_timeout(6000)
+        cookies = ctx.cookies()
+        browser.close()
+
+    if not cookies:
+        raise RuntimeError("Douyin browser produced no cookies")
+
+    fd, path = tempfile.mkstemp(prefix="douyin_anon_", suffix=".txt")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("# Netscape HTTP Cookie File\n")
+        for c in cookies:
+            domain = c.get("domain") or ""
+            inc = "TRUE" if domain.startswith(".") else "FALSE"
+            exp = int(c.get("expires", -1) or 0)
+            if exp == -1 or exp > 4102444800:
+                exp = int(__import__("time").time()) + 86400
+            f.write("\t".join([
+                domain, inc, c.get("path") or "/",
+                "TRUE" if c.get("secure") else "FALSE",
+                str(exp), str(c.get("name") or ""), str(c.get("value") or ""),
+            ]) + "\n")
+    return path
+
+
 def latest_video(url: str) -> tuple[str, dict]:
     """Return (canonical video URL, info) for the newest post on a profile."""
     from playwright.sync_api import sync_playwright

@@ -35,11 +35,20 @@ def _proxy_requests():
     return {"http": p, "https": p} if p else {}
 
 
-def _cookies_opt():
-    """Optional cookies file (base64-decoded to a temp path by the workflow)."""
+def _cookies_opt(url=None):
+    """Optional cookies file. Douyin needs fresh anonymous cookies — generated
+    by headless Chrome on the runner, no user-supplied cookies required."""
     path = os.getenv("COOKIES_FILE")
     if path and os.path.exists(path):
         return {"cookiefile": path}
+    u = (url or "").lower()
+    if "douyin.com" in u or "iesdouyin.com" in u:
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            from douyin_profile import fresh_cookie_file
+            return {"cookiefile": fresh_cookie_file()}
+        except Exception as e:
+            print(f"[download] douyin anonymous cookies failed: {str(e)[:140]}", file=sys.stderr)
     return {}
 
 
@@ -189,7 +198,7 @@ def download(url, out_dir="work"):
         if proxy:
             opts["proxy"] = proxy
         if use_cookies:
-            opts.update(_cookies_opt())
+            opts.update(_cookies_opt(url))
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=True)
