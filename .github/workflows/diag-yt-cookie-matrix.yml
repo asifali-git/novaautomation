@@ -36,34 +36,38 @@ jobs:
           if proxy and "://" not in proxy:
               proxy = "http://" + proxy
 
-          def attempt(label, use_proxy, use_cookies, client):
+          import tempfile, os as _os
+
+          def attempt(label, use_proxy, use_cookies, client, fmt=None):
+              out = tempfile.mkdtemp(prefix="ytdl_")
               opts = {
                   "quiet": True,
                   "no_warnings": True,
                   "noplaylist": True,
-                  "skip_download": True,
                   "socket_timeout": 20,
+                  "outtmpl": _os.path.join(out, "src.%(ext)s"),
+                  "merge_output_format": "mp4",
                   "extractor_args": {"youtube": {"player_client": [client]}},
               }
-              if use_proxy and proxy:
-                  opts["proxy"] = proxy
-              if use_cookies:
-                  opts["cookiefile"] = cf
+              if fmt: opts["format"] = fmt
+              if use_proxy and proxy: opts["proxy"] = proxy
+              if use_cookies: opts["cookiefile"] = cf
               try:
                   with yt_dlp.YoutubeDL(opts) as y:
-                      info = y.extract_info(os.environ["URL_TEST"], download=False)
-                  print("OK", label, str(info.get("title"))[:60])
+                      info = y.extract_info(os.environ["URL_TEST"], download=True)
+                  size = 0
+                  for root, _, files in _os.walk(out):
+                      for f in files:
+                          p = _os.path.join(root, f)
+                          size = max(size, _os.path.getsize(p))
+                  print("OK", label, str(info.get("title"))[:50], "SIZE", size)
               except Exception as e:
-                  msg = str(e).replace("\n", " ")[:140]
-                  print("ERR", label, msg)
+                  print("ERR", label, str(e).replace("\n", " ")[:150])
 
           print("yt-dlp", yt_dlp.version.__version__)
-          attempt("web_noproxy_cookies", False, True, "web")
-          attempt("web_proxy_cookies", True, True, "web")
-          attempt("web_noproxy_nocookies", False, False, "web")
-          attempt("tv_embedded_noproxy_cookies", False, True, "tv_embedded")
-          attempt("tv_embedded_proxy_cookies", True, True, "tv_embedded")
-          attempt("mweb_noproxy_cookies", False, True, "mweb")
-          attempt("web_safari_noproxy_cookies", False, True, "web_safari")
-          attempt("tv_embedded_proxy_nocookies", True, False, "tv_embedded")
+          attempt("web_np_c_default", False, True, "web")
+          attempt("web_np_c_bv_ba", False, True, "web", "bv*+ba/b")
+          attempt("web_np_c_b", False, True, "web", "b")
+          attempt("web_np_c_best", False, True, "web", "best")
+          attempt("web_proxy_c_default", True, True, "web")
           '
