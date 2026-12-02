@@ -623,6 +623,7 @@ def main():
                     "source_url": url,
                     "size_bytes": os.path.getsize(fpath),
                     "mime": "video/mp4",
+                    "user_id": job_uid or None,
                 }, os.getenv("WORKER_URL", ""), os.getenv("INTERNAL_TOKEN", ""))
                 print(f"[app-delivery] {kind} -> phone")
         except Exception as exc:
