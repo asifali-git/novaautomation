@@ -334,56 +334,24 @@ def build_meta(plan, info, video_key=None):
     hashtags = plan.get("hashtags")
     if hashtags:
         meta["description"] = (meta["description"] + "\n\n" + " ".join(hashtags))[:4800]
-    # If the plan gave no metadata, fall back to OpenRouter.
-    if not plan.get("title") and apikeys.keys("openrouter", "OPENROUTER_API_KEYS", "OPENROUTER_API_KEY"):
-        try:
-            m = md.make_metadata(info.get("title") or meta["title"],
-                                 info.get("description") or "",
-                                 info.get("tags") or [])
-            meta.update(m)
-        except Exception as e:
-            print(f"[warn] metadata fallback failed: {e}", file=sys.stderr)
-    # Re-guard after fallback: OpenRouter can also return a generic title.
-    t = (meta.get("title") or "").strip()
-    if not t or t.lower() in ("short", "shorts"):
-        meta["title"] = (f"Clip {video_key}" if video_key else "Short")[:95]
-    # Near-duplicate guard: never ship the same/paraphrased title twice.
-    try:
-        meta["title"] = md.ensure_unique_title(
-            meta["title"],
-            description=meta.get("description", ""),
-            tags=meta.get("tags"),
-            video_key=video_key,
-        )
-    except Exception as e:
-        print(f"[warn] title dedup failed: {e}", file=sys.stderr)
+    # Fresh, per-video packaging from the AI brain chain. No fact vault,
+    # no template titles, no cross-video dedup — always based on THIS video.
+    from fresh_meta import apply_fresh
+    meta = apply_fresh(meta, meta["title"], info.get("description") or "")
     return meta
 
 
 def build_meta_raw(info, title_hint, video_key=None):
-    """Raw (no-edit) mode: fresh title/description/tags from source text via
-    OpenRouter — no video analysis, ready for instant upload."""
+    """Raw (no-edit) mode: fresh per-video packaging, no analysis required."""
     meta = {
         "title": (title_hint or "Short")[:95],
         "description": (info.get("description") or ""),
         "tags": list(info.get("tags") or []),
+        "hashtags": [],
+        "caption": "",
     }
-    if apikeys.keys("openrouter", "OPENROUTER_API_KEYS", "OPENROUTER_API_KEY"):
-        try:
-            m = md.make_metadata(meta["title"], info.get("description") or "", meta["tags"])
-            meta.update(m)
-            print(f"[meta] raw-mode metadata via OpenRouter")
-        except Exception as e:
-            print(f"[warn] raw metadata failed ({e}); using source title", file=sys.stderr)
-    try:
-        meta["title"] = md.ensure_unique_title(
-            meta["title"],
-            description=meta.get("description", ""),
-            tags=meta.get("tags"),
-            video_key=video_key,
-        )
-    except Exception as e:
-        print(f"[warn] title dedup failed: {e}", file=sys.stderr)
+    from fresh_meta import apply_fresh
+    meta = apply_fresh(meta, title_hint or "Short", info.get("description") or "")
     return meta
 
 
