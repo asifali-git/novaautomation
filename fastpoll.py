@@ -303,6 +303,33 @@ def _fb_session(uid=None):
     return s
 
 
+def _fb_resolve_url(url: str) -> str:
+    """Follow FB share redirects (/share/<code>, /share/r/<code>) to page/reel."""
+    proxy = _proxy_url()
+    proxies = {"http": proxy, "https": proxy} if proxy else None
+    try:
+        s = requests.Session()
+        s.headers.update(_FB_HEADERS)
+        items = _fb_env_cookies()
+        if items:
+            if isinstance(items, str):
+                jar = _cookie_jar(items)
+                items = [{"name": k, "value": v, "domain": ".facebook.com"} for k, v in jar.items()]
+            for c in items or []:
+                if not isinstance(c, dict):
+                    continue
+                try:
+                    s.cookies.set(c.get("name"), c.get("value", ""),
+                                  domain=c.get("domain") or ".facebook.com",
+                                  path=c.get("path") or "/")
+                except Exception:
+                    pass
+        r = s.get(url, timeout=30, allow_redirects=True, proxies=proxies)
+        return r.url or url
+    except Exception:
+        return url
+
+
 def _fb_single_video(url: str):
     """A direct FB reel/share URL -> [(created_ts, video_id)] or None."""
     m = re.search(r"/reel/(\d{10,})", url)
@@ -1050,7 +1077,8 @@ def _check_task(t, new_ids, fetch_fb=True, undispached=None):
                 nodes = single
                 page = "single"
             else:
-                page, nodes = _fb_fetch_feed(url, uid)
+                resolved = _fb_resolve_url(url)
+                page, nodes = _fb_fetch_feed(resolved or url, uid)
             if not nodes:
                 raise ValueError(f"page '{page}': no feed cards")
         elif platform == "douyin":
