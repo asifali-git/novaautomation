@@ -1,0 +1,41 @@
+name: diag-platforms
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Detect platform support
+        env:
+          WORKER_URL: ${{ secrets.WORKER_URL }}
+          INTERNAL_TOKEN: ${{ secrets.INTERNAL_TOKEN }}
+        run: |
+          pip install -q requests
+          python3 -c '
+          import os, requests
+          b = os.environ["WORKER_URL"].rstrip("/")
+          h = {"x-token": os.environ["INTERNAL_TOKEN"]}
+          urls = [
+            "https://www.bilibili.com/video/BV1GJ411x7h7",
+            "https://www.douyin.com/@testuser",
+            "https://www.tiktok.com/@tiktok",
+            "https://www.instagram.com/instagram/",
+            "https://www.youtube.com/@Jacksparow-s5y",
+            "https://www.facebook.com/CoconutVaries/reels",
+          ]
+          for u in urls:
+            try:
+              r = requests.get(b + "/api/detect", params={"url": u}, headers=h, timeout=30)
+              d = r.json()
+              print("DETECT", r.status_code, d.get("platform"), "|", str(d.get("name"))[:40], "|", u)
+            except Exception as e:
+              print("DETECT ERR", str(e)[:100], u)
+          '
