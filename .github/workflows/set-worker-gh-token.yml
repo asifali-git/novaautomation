@@ -1,0 +1,27 @@
+name: set-worker-gh-token
+
+# Refresh the Cloudflare Worker's GH_TOKEN from the repo secret so the
+# 2-minute cron can dispatch check.yml / process.yml again.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Put GH_TOKEN on worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          NOVA_GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        working-directory: worker
+        run: |
+          printf '%s' "$NOVA_GH_TOKEN" | npx --yes wrangler@3.90.0 secret put GH_TOKEN
+          echo "GH_TOKEN refreshed on worker (value masked)"
