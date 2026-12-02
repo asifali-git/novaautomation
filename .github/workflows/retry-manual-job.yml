@@ -1,0 +1,24 @@
+name: retry-manual-job
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: 'Manual job id to re-queue'
+        required: true
+        default: '60'
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CF_API_TOKEN }}
+          accountId: ${{ secrets.CF_ACCOUNT_ID }}
+          workingDirectory: worker
+          command: d1 execute novaautomation --remote --command="UPDATE manual_jobs SET status='queued',error=NULL,result=NULL,dispatched_at=NULL,updated_at=strftime('%s','now')*1000 WHERE id=${{ inputs.job_id }}; SELECT id,status,mode,url FROM manual_jobs WHERE id=${{ inputs.job_id }};"
