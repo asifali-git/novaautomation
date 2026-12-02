@@ -912,6 +912,44 @@ def _yt_tab_url(url):
     return u.split("?")[0].split("#")[0].rstrip("/") + "/videos"
 
 
+def _yt_base_channel(url):
+    """Strip /videos|/shorts|/streams|... tab -> channel root."""
+    u = (url or "").strip().split("?")[0].split("#")[0].rstrip("/")
+    return re.sub(r"/(videos|shorts|streams|playlists|featured)$", "", u, flags=re.I)
+
+
+def _yt_flat_recent(url, cookiefile=None, proxy=None, n=5):
+    """YouTube flat detection with tab fallbacks.
+
+    A channel may not expose a /videos tab (new/shorts-only channels).
+    Try /videos, then /shorts, /streams, then the bare channel root.
+    """
+    u = (url or "").strip()
+    low = u.lower()
+    if "youtu.be" in low or "/watch" in low or "list=" in low or "/playlist" in low:
+        return flat_recent(u, cookiefile=cookiefile, proxy=proxy, n=n)
+    base = _yt_base_channel(u)
+    candidates = []
+    for cand in (_yt_tab_url(u), base + "/shorts", base + "/streams", base):
+        cand = cand.rstrip("/")
+        if cand and cand not in candidates:
+            candidates.append(cand)
+    last_err = None
+    for cand in candidates:
+        try:
+            items = flat_recent(cand, cookiefile=cookiefile, proxy=proxy, n=n)
+            if items:
+                if cand != _yt_tab_url(u):
+                    log.info("yt tab fallback: %s -> %s", _yt_tab_url(u), cand)
+                return items
+        except Exception as e:
+            last_err = e
+            log.info("yt tab %s failed (%s); trying next", cand, str(e)[:140])
+    if last_err is not None:
+        raise last_err
+    raise RuntimeError(f"no entries returned for {u}")
+
+
 def _yt_cookiefile():
     """Optional YouTube cookies exported by the workflow (COOKIES_FILE)."""
     path = os.getenv("COOKIES_FILE")
@@ -1030,7 +1068,7 @@ def _check_task(t, new_ids, fetch_fb=True, undispached=None):
         elif platform in ("tiktok", "instagram", "bilibili"):
             items = _flat_recent_safe(url, cookiefile=_cookie_file(platform, uid))
         elif platform == "youtube" or "youtube.com" in (url or "") or "youtu.be" in (url or ""):
-            items = flat_recent(_yt_tab_url(url), cookiefile=_yt_cookiefile(), proxy=_proxy_url())
+            items = _yt_flat_recent(url, cookiefile=_yt_cookiefile(), proxy=_proxy_url())
         else:
             items = flat_recent(url)
         if t.get("last_error"):
