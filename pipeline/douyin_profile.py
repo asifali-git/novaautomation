@@ -28,6 +28,25 @@ def _proxy_url() -> str:
     ).strip()
 
 
+def _pw_proxy(raw: str):
+    """Playwright proxy dict (server + separate username/password)."""
+    if not raw:
+        return None
+    from urllib.parse import urlparse
+
+    s = raw if "://" in raw else "http://" + raw
+    p = urlparse(s)
+    server = f"{p.scheme}://{p.hostname}"
+    if p.port:
+        server += f":{p.port}"
+    out = {"server": server}
+    if p.username:
+        out["username"] = p.username
+    if p.password:
+        out["password"] = p.password
+    return out
+
+
 def fresh_cookie_file() -> str:
     """Generate throwaway anonymous Douyin cookies via headless Chrome.
 
@@ -40,25 +59,42 @@ def fresh_cookie_file() -> str:
 
     from playwright.sync_api import sync_playwright
 
-    proxy = _proxy_url()
+    proxy = _pw_proxy(_proxy_url())
+    attempts = [None] + ([proxy] if proxy else [])
+    cookies = []
+    last_err = None
     with sync_playwright() as p:
-        launch = dict(headless=True, args=["--no-sandbox", "--disable-blink-features=AutomationControlled"])
-        try:
-            browser = p.chromium.launch(channel="chrome", **launch)
-        except Exception:
-            browser = p.chromium.launch(**launch)
-        ctx_kw = {"user_agent": UA, "locale": "zh-CN"}
-        if proxy:
-            ctx_kw["proxy"] = {"server": proxy}
-        ctx = browser.new_context(**ctx_kw)
-        page = ctx.new_page()
-        page.goto("https://www.douyin.com/", wait_until="domcontentloaded", timeout=60000)
-        page.wait_for_timeout(6000)
-        cookies = ctx.cookies()
-        browser.close()
+        for use_proxy in attempts:
+            browser = None
+            try:
+                launch = dict(headless=True, args=["--no-sandbox", "--disable-blink-features=AutomationControlled"])
+                try:
+                    browser = p.chromium.launch(channel="chrome", **launch)
+                except Exception:
+                    browser = p.chromium.launch(**launch)
+                ctx_kw = {"user_agent": UA, "locale": "zh-CN"}
+                if use_proxy:
+                    ctx_kw["proxy"] = use_proxy
+                ctx = browser.new_context(**ctx_kw)
+                page = ctx.new_page()
+                page.goto("https://www.douyin.com/", wait_until="domcontentloaded", timeout=60000)
+                page.wait_for_timeout(6000)
+                cookies = ctx.cookies()
+                if cookies:
+                    break
+            except Exception as exc:
+                last_err = exc
+                print(f"[douyin] cookie fetch failed (proxy={'yes' if use_proxy else 'no'}): "
+                      f"{str(exc)[:140]}", file=__import__("sys").stderr)
+            finally:
+                try:
+                    if browser:
+                        browser.close()
+                except Exception:
+                    pass
 
     if not cookies:
-        raise RuntimeError("Douyin browser produced no cookies")
+        raise RuntimeError(f"Douyin browser produced no cookies: {str(last_err)[:140]}")
 
     fd, path = tempfile.mkstemp(prefix="douyin_anon_", suffix=".txt")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -81,7 +117,7 @@ def latest_video(url: str) -> tuple[str, dict]:
     """Return (canonical video URL, info) for the newest post on a profile."""
     from playwright.sync_api import sync_playwright
 
-    proxy = _proxy_url()
+    proxy = _pw_proxy(_proxy_url())
     attempts = [None] + ([proxy] if proxy else [])
     last_error = None
 
@@ -100,7 +136,7 @@ def latest_video(url: str) -> tuple[str, dict]:
 
                 ctx_kw = {"user_agent": UA, "locale": "zh-CN"}
                 if use_proxy:
-                    ctx_kw["proxy"] = {"server": use_proxy}
+                    ctx_kw["proxy"] = use_proxy
                 ctx = browser.new_context(**ctx_kw)
                 page = ctx.new_page()
                 page.goto(url, wait_until="domcontentloaded", timeout=60000)
