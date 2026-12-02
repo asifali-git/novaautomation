@@ -36,19 +36,21 @@ jobs:
           with sync_playwright() as p:
               for use_pw in ([None, pw] if pw else [None]):
                   try:
-                      b = p.chromium.launch(channel="chrome", headless=True, args=["--no-sandbox"])
+                      b = p.chromium.launch(channel="chrome", headless=True,
+                          args=["--no-sandbox", "--disable-blink-features=AutomationControlled"])
                       kw = {"user_agent": ua, "locale": "zh-CN"}
                       if use_pw: kw["proxy"] = use_pw
                       ctx = b.new_context(**kw)
                       page = ctx.new_page()
-                      page.on("request", lambda r: seen.append(r.url) if any(k in r.url.lower() for k in ("douyinvod", "/play/", ".mp4", "video/mp4")) else None)
+                      page.on("request", lambda r: seen.append(r.url) if any(k in r.url.lower() for k in ("douyinvod", "/play/", ".mp4", "video/mp4", "aweme")) else None)
                       page.goto("https://www.douyin.com/video/7714045843494803087", wait_until="domcontentloaded", timeout=60000)
-                      page.wait_for_timeout(9000)
+                      page.wait_for_timeout(12000)
+                      print("PAGE_TITLE", page.title()[:80])
                       try: page.evaluate("document.querySelector(\"video\")?.play()")
                       except Exception: pass
-                      page.wait_for_timeout(6000)
-                      print("PAGE_TITLE", page.title()[:80])
+                      page.wait_for_timeout(8000)
                       print("VIDEO_SRC", str(page.eval_on_selector_all("video", "els=>els.map(e=>e.src||e.currentSrc)"))[:200])
+                      print("VIDEO_COUNT", str(page.eval_on_selector_all("video", "els=>els.length"))[:40])
                       b.close()
                       break
                   except Exception as e:
