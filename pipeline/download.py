@@ -15,6 +15,20 @@ FASTSAVER_BASE = "https://api.fastsaver.io/v1"
 FS_DEAD_CODES = (401, 402, 403, 429)
 
 
+def _normalize_proxy(raw):
+    """Make proxy URL acceptable to yt-dlp/requests.
+
+    Accepts user:pass@host:port, host:port, or scheme://user:pass@host:port.
+    Adds http:// when no scheme is present; never logs the value.
+    """
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    if "://" not in s:
+        s = "http://" + s
+    return s
+
+
 def _proxy_opt(url=None):
     """Webshare proxy only for YouTube (datacenter IP bot-check).
 
@@ -22,10 +36,10 @@ def _proxy_opt(url=None):
     """
     if url is not None and "youtube.com" not in (url or "").lower() and "youtu.be" not in (url or "").lower():
         return {}
-    value = (
+    value = _normalize_proxy(
         os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
         os.getenv("WEBSHARE_PROXY") or ""
-    ).strip()
+    )
     return {"proxy": value} if value else {}
 
 
@@ -174,10 +188,10 @@ def download(url, out_dir="work"):
             "Accept-Language": "en-GB,en;q=0.9",
         },
     }
-    proxy_value = (
+    proxy_value = _normalize_proxy(
         os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
         os.getenv("WEBSHARE_PROXY") or ""
-    ).strip() or None
+    ) or None
 
     # Ordered attempts: non-YouTube platforms try DIRECT first (no proxy),
     # then fall back to the UK proxy only if direct fails. YouTube goes
