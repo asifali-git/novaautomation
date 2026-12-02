@@ -1007,7 +1007,27 @@ def _check_task(t, new_ids, fetch_fb=True, undispached=None):
                 page, nodes = _fb_fetch_feed(url, uid)
             if not nodes:
                 raise ValueError(f"page '{page}': no feed cards")
-        elif platform in ("tiktok", "instagram", "bilibili", "douyin"):
+        elif platform == "douyin":
+            # Douyin share links redirect to a profile page that yt-dlp cannot
+            # list. Render it headless (no cookies) and take the newest post.
+            try:
+                _pipe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pipeline")
+                if _pipe not in sys.path:
+                    sys.path.insert(0, _pipe)
+                from douyin_profile import latest_video
+                vurl, vinfo = latest_video(url)
+                items = [{
+                    "id": vinfo["id"],
+                    "title": vinfo.get("title"),
+                    "url": vurl,
+                    "duration": None,
+                }]
+                log.info("task %s douyin latest -> %s", tid, vurl)
+            except Exception as de:
+                log.warning("task %s douyin profile render failed (%s); flat fallback",
+                            tid, str(de)[:140])
+                items = _flat_recent_safe(url, cookiefile=_cookie_file(platform, uid))
+        elif platform in ("tiktok", "instagram", "bilibili"):
             items = _flat_recent_safe(url, cookiefile=_cookie_file(platform, uid))
         elif platform == "youtube" or "youtube.com" in (url or "") or "youtu.be" in (url or ""):
             items = flat_recent(_yt_tab_url(url), cookiefile=_yt_cookiefile(), proxy=_proxy_url())
