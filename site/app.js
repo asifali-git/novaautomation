@@ -264,6 +264,8 @@ function detectPlatformClient(url) {
   if (u.includes('tiktok.com')) return 'tiktok';
   if (u.includes('instagram.com')) return 'instagram';
   if (u.includes('facebook.com') || u.includes('fb.com') || u.includes('fb.watch')) return 'facebook';
+  if (u.includes('bilibili.com') || u.includes('b23.tv')) return 'bilibili';
+  if (u.includes('douyin.com')) return 'douyin';
   return '';
 }
 
@@ -272,6 +274,8 @@ const PLATFORM_META = {
   tiktok:    { icon: '♪', label: 'TikTok',     cls: 'tt' },
   instagram: { icon: '📷', label: 'Instagram',  cls: 'ig' },
   facebook:  { icon: 'f',  label: 'Facebook',   cls: 'fb' },
+  bilibili:  { icon: '📺', label: 'Bilibili',   cls: 'bili' },
+  douyin:    { icon: '♪',  label: 'Douyin',     cls: 'dy' },
 };
 
 /* ===== Cookie auto-detect ===== */
@@ -388,7 +392,7 @@ $('f-url')?.addEventListener('input', () => {
   } else {
     status.textContent = '?';
     status.className = 'input-status err';
-    hint.textContent = 'Unknown platform — paste a YouTube, TikTok, Instagram, or Facebook link';
+    hint.textContent = 'Unknown platform — use YouTube, Facebook, TikTok, Instagram, Bilibili, or Douyin';
     hint.style.color = 'var(--red)';
     return;
   }
@@ -425,7 +429,7 @@ $('f-url')?.addEventListener('input', () => {
 });
 
 /* ===== Quick upload: live URL status ===== */
-const Q_HINT_DEFAULT = $('q-url-hint')?.textContent || 'Works with YouTube, TikTok, Instagram, Facebook, Twitter, and more';
+const Q_HINT_DEFAULT = $('q-url-hint')?.textContent || 'Works with YouTube, Facebook, TikTok, Instagram, Bilibili, Douyin';
 
 $('q-url')?.addEventListener('input', () => {
   const url = $('q-url').value.trim();
@@ -455,7 +459,7 @@ $('q-url')?.addEventListener('input', () => {
   } else {
     status.textContent = '?';
     status.className = 'input-status err';
-    if (hint) { hint.textContent = 'Unknown platform — paste a YouTube, TikTok, Instagram, or Facebook link'; hint.style.color = 'var(--red)'; }
+    if (hint) { hint.textContent = 'Unknown platform — use YouTube, Facebook, TikTok, Instagram, Bilibili, or Douyin'; hint.style.color = 'var(--red)'; }
   }
 });
 

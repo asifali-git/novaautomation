@@ -15,17 +15,16 @@ FASTSAVER_BASE = "https://api.fastsaver.io/v1"
 FS_DEAD_CODES = (401, 402, 403, 429)
 
 
-def _proxy_opt():
-    """Webshare UK proxy (or any HTTP proxy) for yt-dlp / requests.
+def _proxy_opt(url=None):
+    """Webshare proxy only for YouTube (datacenter IP bot-check).
 
-    Env: NOVA_PROXY = http://user:pass@host:port
-    Region realism comes from the proxy's UK exit IP + en-GB headers.
+    Other platforms (FB/TikTok/IG) work without a proxy and are left alone.
     """
+    if url is not None and "youtube.com" not in (url or "").lower() and "youtu.be" not in (url or "").lower():
+        return {}
     value = (
-        os.getenv("NOVA_PROXY")
-        or os.getenv("PROXY_URL")
-        or os.getenv("WEBSHARE_PROXY")
-        or ""
+        os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
+        os.getenv("WEBSHARE_PROXY") or ""
     ).strip()
     return {"proxy": value} if value else {}
 
@@ -153,8 +152,8 @@ def download(url, out_dir="work"):
         "socket_timeout": 30,
         # Prefer a single progressive file when possible (lower peak RAM).
         "prefer_free_formats": False,
-        # UK proxy exit IP + matching headers -> looks like a real London user.
-        **_proxy_opt(),
+        # Proxy is chosen per attempt below: direct first for non-YouTube,
+        # proxy for YouTube (datacenter IP bot-check) and as fallback.
         "http_headers": {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -164,22 +163,43 @@ def download(url, out_dir="work"):
             "Accept-Language": "en-GB,en;q=0.9",
         },
     }
+    proxy_value = (
+        os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
+        os.getenv("WEBSHARE_PROXY") or ""
+    ).strip() or None
+
+    # Ordered attempts: non-YouTube platforms try DIRECT first (no proxy),
+    # then fall back to the UK proxy only if direct fails. YouTube goes
+    # straight through the proxy (datacenter IPs get a bot-check otherwise).
+    attempts = []
+    for extra, fmt, use_cookies in _yt_attempts(url):
+        if _is_youtube(url):
+            attempts.append((extra, fmt, use_cookies, proxy_value))
+        else:
+            attempts.append((extra, fmt, use_cookies, None))
+            if proxy_value:
+                attempts.append((extra, fmt, use_cookies, proxy_value))
+
     last_err = None
     info = None
-    for extra, fmt, use_cookies in _yt_attempts(url):
+    for extra, fmt, use_cookies, proxy in attempts:
         opts = dict(base)
         opts.update(extra)
         opts["format"] = fmt
+        if proxy:
+            opts["proxy"] = proxy
         if use_cookies:
             opts.update(_cookies_opt())
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=True)
             last_err = None
+            print(f"[download] OK via {'proxy' if proxy else 'direct'}: {url[:100]}", file=sys.stderr)
             break
         except Exception as e:
             last_err = e
-            print(f"[download] yt attempt failed (cookies={use_cookies}, {extra}): {e}", file=sys.stderr)
+            print(f"[download] attempt failed (proxy={'yes' if proxy else 'no'}, "
+                  f"cookies={use_cookies}): {str(e)[:160]}", file=sys.stderr)
     if last_err is not None:
         raise last_err
 

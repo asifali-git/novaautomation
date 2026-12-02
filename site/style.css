@@ -491,6 +491,8 @@ body { display:flex; }
 .platform-dot.tt { background:rgba(37,244,238,.12); color:var(--tt); }
 .platform-dot.ig { background:rgba(225,48,108,.15); color:var(--ig); }
 .platform-dot.fb { background:rgba(24,119,242,.15); color:var(--fb); }
+.platform-dot.bili { background:rgba(251,114,153,.15); color:#fb7299; }
+.platform-dot.dy { background:rgba(37,244,238,.12); color:#25f4ee; }
 
 .account-mini-name {
   flex:1;
@@ -634,6 +636,8 @@ body { display:flex; }
 .plat-pill.tt { color:var(--tt); }
 .plat-pill.ig { color:var(--ig); }
 .plat-pill.fb { color:var(--fb); }
+.plat-pill.bili { color:#fb7299; }
+.plat-pill.dy { color:#25f4ee; }
 
 /* ===== Filter pills ===== */
 .filter-pills { display:flex; gap:6px; }

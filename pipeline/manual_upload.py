@@ -90,7 +90,7 @@ def download_best(url, out_dir="work"):
             if path and os.path.exists(path) and os.path.getsize(path) > 0:
                 return path, {"id": None, "title": None, "webpage_url": url}
 
-    def _attempt(player_client, use_cookies, fmt):
+    def _attempt(player_client, use_cookies, fmt, use_proxy=False):
         opts = {
             "outtmpl": os.path.join(out_dir, "%(id)s.%(ext)s"),
             "format": fmt,
@@ -107,12 +107,12 @@ def download_best(url, out_dir="work"):
                 "Accept-Language": "en-GB,en;q=0.9",
             },
         }
-        # UK Webshare proxy for YouTube (datacenter IP bot-check bypass).
+        # Direct first for non-YouTube; proxy for YouTube and as fallback.
         proxy = (
             os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
             os.getenv("WEBSHARE_PROXY") or ""
         ).strip()
-        if is_yt and proxy:
+        if use_proxy and proxy:
             opts["proxy"] = proxy
         if use_cookies:
             cookies_file = os.getenv("COOKIES_FILE", "")
@@ -131,15 +131,20 @@ def download_best(url, out_dir="work"):
 
     if is_yt:
         try:
-            return _attempt("web", True, "bv*+ba/b")
+            return _attempt("web", True, "bv*+ba/b", use_proxy=True)
         except Exception as e:
             print(f"[download] yt web+cookies failed ({e}); trying visionos", file=sys.stderr)
         try:
-            return _attempt("visionos", False, "bv*[ext=mp4]+ba[ext=m4a]/best[ext=mp4]/best")
+            return _attempt("visionos", False, "bv*[ext=mp4]+ba[ext=m4a]/best[ext=mp4]/best", use_proxy=True)
         except Exception as e:
             print(f"[download] yt visionos failed ({e}); trying android", file=sys.stderr)
-            return _attempt("android", False, "b[ext=mp4]/b")
-    return _attempt(None, True, "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best")
+            return _attempt("android", False, "b[ext=mp4]/b", use_proxy=True)
+    fmt = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+    try:
+        return _attempt(None, True, fmt)          # direct, no proxy
+    except Exception as e:
+        print(f"[download] direct failed ({str(e)[:120]}); retrying via UK proxy", file=sys.stderr)
+        return _attempt(None, True, fmt, use_proxy=True)
 
 
 # ── AI pipeline (YouTube) ──────────────────────────────────────────────────

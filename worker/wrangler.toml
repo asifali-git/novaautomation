@@ -2,9 +2,9 @@ name = "novaautomation"
 main = "src/index.js"
 compatibility_date = "2024-12-01"
 
-# Every 5 min: wake fastpoll (Render free tier sleeps after 15 min idle).
+# Every 2 min: wake fastpoll + kick detection + sweep stranded jobs.
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["*/2 * * * *"]
 
 [vars]
 ENVIRONMENT = "production"

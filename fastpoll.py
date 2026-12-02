@@ -90,6 +90,24 @@ def _proxy_url():
     ).strip() or None
 
 
+def _flat_recent_safe(url, cookiefile=None, n=5):
+    """Detect a feed DIRECT first; use the UK proxy only if direct fails.
+
+    YouTube is handled separately (datacenter IPs need the proxy up front).
+    TikTok / Instagram / Bilibili / Douyin usually work without a proxy.
+    """
+    try:
+        items = flat_recent(url, cookiefile=cookiefile, proxy=None, n=n)
+        if items:
+            return items
+    except Exception as e:
+        log.info("detect direct failed (%s); retrying via proxy", str(e)[:140])
+    proxy = _proxy_url()
+    if not proxy:
+        raise RuntimeError("direct detection returned nothing and no proxy is configured")
+    return flat_recent(url, cookiefile=cookiefile, proxy=proxy, n=n)
+
+
 def flat_recent(url, cookiefile=None, proxy=None, n=5):
     """Up to n newest entries of a channel/playlist — flat, no download.
 
@@ -131,7 +149,7 @@ def flat_recent(url, cookiefile=None, proxy=None, n=5):
     items = [{
         "id": e.get("id"),
         "title": e.get("title"),
-        "url": e.get("url") or e.get("webpage_url") or url,
+        "url": e.get("webpage_url") or e.get("url") or url,
         "duration": e.get("duration"),
     } for e in entries[:n]]
     ids = [x.get("id") for x in items if x.get("id") is not None]
@@ -989,8 +1007,8 @@ def _check_task(t, new_ids, fetch_fb=True, undispached=None):
                 page, nodes = _fb_fetch_feed(url, uid)
             if not nodes:
                 raise ValueError(f"page '{page}': no feed cards")
-        elif platform in ("tiktok", "instagram"):
-            items = flat_recent(url, cookiefile=_cookie_file(platform, uid), proxy=_proxy_url())
+        elif platform in ("tiktok", "instagram", "bilibili", "douyin"):
+            items = _flat_recent_safe(url, cookiefile=_cookie_file(platform, uid))
         elif platform == "youtube" or "youtube.com" in (url or "") or "youtu.be" in (url or ""):
             items = flat_recent(_yt_tab_url(url), cookiefile=_yt_cookiefile(), proxy=_proxy_url())
         else:

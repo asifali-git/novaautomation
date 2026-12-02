@@ -19,6 +19,8 @@ function detectPlatform(url = '') {
   if (u.includes('facebook.com') || u.includes('fb.watch') || u.includes('fb.com')) return 'facebook';
   if (u.includes('tiktok.com')) return 'tiktok';
   if (u.includes('instagram.com')) return 'instagram';
+  if (u.includes('bilibili.com') || u.includes('b23.tv')) return 'bilibili';
+  if (u.includes('douyin.com')) return 'douyin';
   if (u.includes('twitter.com') || u.includes('x.com')) return 'twitter';
   return 'unknown';
 }
@@ -1010,6 +1012,8 @@ const COOKIE_DOMAINS = {
   tiktok: ['tiktok.com'],
   facebook: ['facebook.com', 'fb.com'],
   instagram: ['instagram.com'],
+  bilibili: ['bilibili.com', 'b23.tv'],
+  douyin: ['douyin.com'],
   youtube: ['youtube.com', 'google.com'],
   twitter: ['twitter.com', 'x.com'],
   x: ['twitter.com', 'x.com'],
@@ -1282,9 +1286,9 @@ export default {
       } catch (e) {
         console.log('cron detection kick fail', e && e.message);
       }
-      // Stranded videos: detected, never dispatched, >5 min old.
+      // Stranded videos: detected, never dispatched, >2 min old.
       try {
-        const cutoff = now() - 5 * 60 * 1000;
+        const cutoff = now() - 2 * 60 * 1000;
         const rows = await env.DB.prepare(
           "SELECT id FROM videos WHERE status = 'detected' AND (dispatched_at IS NULL OR dispatched_at = 0) AND created_at < ? ORDER BY id ASC LIMIT 10"
         ).bind(cutoff).all();
@@ -1335,9 +1339,9 @@ export default {
       } catch (e) {
         console.log('auto-retry sweep fail', e && e.message);
       }
-      // Stranded manual jobs: queued, never dispatched, >5 min old.
+      // Stranded manual jobs: queued, never dispatched, >2 min old.
       try {
-        const cutoff = now() - 5 * 60 * 1000;
+        const cutoff = now() - 2 * 60 * 1000;
         const rows = await env.DB.prepare(
           "SELECT id FROM manual_jobs WHERE status = 'queued' AND (dispatched_at IS NULL OR dispatched_at = 0) AND created_at < ? ORDER BY id ASC LIMIT 5"
         ).bind(cutoff).all();
@@ -1802,6 +1806,12 @@ export default {
             name = parts[0].replace(/^@/, '');
           } else if (platform === 'instagram' && parts[0]) {
             name = parts[0].replace(/^@/, '');
+          } else if (platform === 'bilibili' && parts[0]) {
+            // bilibili.com/@handle or /video/BV... (single clip)
+            name = parts[0] === 'video' && parts[1] ? parts[1] : parts[0].replace(/^@/, '');
+          } else if (platform === 'douyin' && parts[0]) {
+            // douyin.com/@handle or /video/<id> (single clip)
+            name = parts[0] === 'video' && parts[1] ? parts[1] : parts[0].replace(/^@/, '');
           } else if (platform === 'facebook' && parts[0]) {
             // facebook.com/pagename or facebook.com/profile.php?id=123
             if (parts[0] === 'profile.php') {
