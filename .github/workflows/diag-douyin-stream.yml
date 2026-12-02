@@ -21,41 +21,33 @@ jobs:
         run: |
           pip install -q playwright
           python3 -c '
+          import os, json
           from playwright.sync_api import sync_playwright
-          from urllib.parse import urlparse
-          raw = __import__("os").getenv("NOVA_PROXY", "")
-          pw = None
-          if raw:
-              s = raw if "://" in raw else "http://" + raw
-              p = urlparse(s)
-              pw = {"server": f"{p.scheme}://{p.hostname}" + (f":{p.port}" if p.port else "")}
-              if p.username: pw["username"] = p.username
-              if p.password: pw["password"] = p.password
           ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
-          seen = []
+          detail = {"url": None}
           with sync_playwright() as p:
-              for use_pw in ([None, pw] if pw else [None]):
+              b = p.chromium.launch(channel="chrome", headless=True,
+                  args=["--no-sandbox", "--disable-blink-features=AutomationControlled"])
+              ctx = b.new_context(user_agent=ua, locale="zh-CN")
+              page = ctx.new_page()
+              page.on("request", lambda r: detail.__setitem__("url", r.url) if "aweme/detail" in r.url else None)
+              page.goto("https://www.douyin.com/video/7714045843494803087", wait_until="domcontentloaded", timeout=60000)
+              page.wait_for_timeout(12000)
+              print("PAGE_TITLE", page.title()[:80])
+              print("DETAIL_URL", (detail["url"] or "")[:160])
+              if detail["url"]:
+                  txt = page.evaluate("u=>fetch(u).then(r=>r.text()).catch(e=>String(e))", detail["url"])
+                  print("DETAIL_LEN", len(txt))
+                  print("DETAIL_SNIP", txt[:300].replace(chr(10)," "))
                   try:
-                      b = p.chromium.launch(channel="chrome", headless=True,
-                          args=["--no-sandbox", "--disable-blink-features=AutomationControlled"])
-                      kw = {"user_agent": ua, "locale": "zh-CN"}
-                      if use_pw: kw["proxy"] = use_pw
-                      ctx = b.new_context(**kw)
-                      page = ctx.new_page()
-                      page.on("request", lambda r: seen.append(r.url) if any(k in r.url.lower() for k in ("douyinvod", "/play/", ".mp4", "video/mp4", "aweme")) else None)
-                      page.goto("https://www.douyin.com/video/7714045843494803087", wait_until="domcontentloaded", timeout=60000)
-                      page.wait_for_timeout(12000)
-                      print("PAGE_TITLE", page.title()[:80])
-                      try: page.evaluate("document.querySelector(\"video\")?.play()")
-                      except Exception: pass
-                      page.wait_for_timeout(8000)
-                      print("VIDEO_SRC", str(page.eval_on_selector_all("video", "els=>els.map(e=>e.src||e.currentSrc)"))[:200])
-                      print("VIDEO_COUNT", str(page.eval_on_selector_all("video", "els=>els.length"))[:40])
-                      b.close()
-                      break
+                      d = json.loads(txt)
+                      aweme = d.get("aweme_detail") or {}
+                      vid = aweme.get("video") or {}
+                      for k in ("play_addr","play_addr_h264","play_addr_265","download_addr"):
+                          v = vid.get(k) or {}
+                          print("KEY", k, "LEN", len(v.get("url_list") or []), (v.get("url_list") or [""])[0][:180])
+                      print("DURATION", vid.get("duration"))
                   except Exception as e:
-                      print("BROWSER_ERR", str(e)[:120])
-          uniq = list(dict.fromkeys(seen))
-          print("STREAM_COUNT", len(uniq))
-          for u in uniq[:8]: print("STREAM", u[:220])
+                      print("JSON_ERR", str(e)[:100])
+              b.close()
           '
