@@ -431,6 +431,12 @@ def run():
         )
     except Exception as e:
         print(f"[warn] failed to fetch task dest_platforms: {e}", file=sys.stderr)
+    # App-only task: wizard saved with zero platforms. Force social upload off
+    # so neither the YouTube step nor any Graph API upload runs — otherwise an
+    # invalid YouTube refresh token can abort before the app push happens.
+    if task is not None and not (task.get("dest_platforms") or "").strip():
+        os.environ["NOVA_UPLOAD_SOCIAL"] = "0"
+        print("[delivery] no platforms selected -> app-only task")
     apply_voice_setting((task or {}).get("voice"))
     if task_uid:
         os.environ["PIPELINE_USER_ID"] = str(task_uid)

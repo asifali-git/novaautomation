@@ -569,7 +569,10 @@ $('add-form')?.addEventListener('submit', async e => {
       dest.push(acctId ? `${p}:${acctId}` : p);
     }
   });
-  if (dest.length === 0) return toast('Select at least one destination', 'err');
+  // App-only task: no platform needed as long as "Send to app" is enabled.
+  const sendApp = $('f-send-app')?.checked !== false && ($('f-app-file')?.value || 'edited') !== 'off';
+  const appFile = $('f-app-file')?.value || 'edited';
+  if (dest.length === 0 && !sendApp) return toast('Select a platform or turn on "Send to app"', 'err');
   const editOn = $('f-edit')?.checked !== false;
   const voice = $('f-voice')?.value || '';
 
@@ -585,9 +588,7 @@ $('add-form')?.addEventListener('submit', async e => {
     // Save the app-delivery rule on the new task.
     const taskId = created?.task?.id;
     if (taskId) {
-      const sendApp = $('f-send-app')?.checked !== false;
-      const appFile = $('f-app-file')?.value || 'edited';
-      const uploadSocial = dest.length > 0; // platform upload follows the selected destinations
+      const uploadSocial = dest.length > 0; // no platform selected = app-only task
       try {
         await api(`/api/tasks/${taskId}/delivery`, {
           method: 'PUT',
@@ -1712,7 +1713,9 @@ $('quick-form')?.addEventListener('submit', async e => {
     }
   });
 
-  if (dest.length === 0) return toast('Select at least one destination', 'err');
+  // App-only job is valid: no platform selected, mode (raw/edited/both) still
+  // picks which file the phone receives (manual_upload.py always delivers).
+  if (dest.length === 0) console.info('[quick] app-only job — no social platform selected');
 
   try {
     $('q-submit').disabled = true;
