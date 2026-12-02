@@ -176,8 +176,8 @@ def download(url, out_dir="work"):
         "socket_timeout": 30,
         # Prefer a single progressive file when possible (lower peak RAM).
         "prefer_free_formats": False,
-        # Known-good NOVA path: use the configured UK/static proxy for ALL platforms.
-        **_proxy_opt(),
+        # Proxy is selected per attempt below. YouTube `web` + cookies works
+        # WITHOUT proxy; forcing proxy+cookies triggers bot-check.
         "http_headers": {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -187,22 +187,52 @@ def download(url, out_dir="work"):
             "Accept-Language": "en-GB,en;q=0.9",
         },
     }
+    proxy_value = _proxy_opt().get("proxy") or None
+
+    attempts = []
+    if _is_youtube(url):
+        web_extra = {"extractor_args": {"youtube": {"player_client": ["web"]}}}
+        fmt = "bv*+ba/b"
+        # Verified safe order: web + source cookies WITHOUT proxy first;
+        # proxy+cookies still tries, but no-proxy is not a secondary bot-check.
+        attempts.append((web_extra, fmt, True, None))
+        if proxy_value:
+            attempts.append((web_extra, fmt, True, proxy_value))
+        attempts.append((web_extra, fmt, False, None))
+        if proxy_value:
+            attempts.append((web_extra, fmt, False, proxy_value))
+        for extra, fmt2, use_cookies in _yt_attempts(url):
+            if extra == web_extra and use_cookies:
+                continue  # already prepended above
+            attempts.append((extra, fmt2, use_cookies, proxy_value))
+            if proxy_value:
+                attempts.append((extra, fmt2, use_cookies, None))
+    else:
+        # Known-good NOVA path for FB/TikTok/IG/Bili/Douyin/etc: use proxy.
+        for extra, fmt, use_cookies in _yt_attempts(url):
+            attempts.append((extra, fmt, use_cookies, proxy_value))
+
     last_err = None
     info = None
-    for extra, fmt, use_cookies in _yt_attempts(url):
+    for extra, fmt, use_cookies, proxy in attempts:
         opts = dict(base)
         opts.update(extra)
         opts["format"] = fmt
+        if proxy:
+            opts["proxy"] = proxy
         if use_cookies:
             opts.update(_cookies_opt(url))
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=True)
             last_err = None
+            print(f"[download] OK proxy={'yes' if proxy else 'no'} cookies={use_cookies}: {url[:100]}",
+                  file=sys.stderr)
             break
         except Exception as e:
             last_err = e
-            print(f"[download] attempt failed (cookies={use_cookies}, {extra}): {str(e)[:180]}", file=sys.stderr)
+            print(f"[download] attempt failed (proxy={'yes' if proxy else 'no'}, cookies={use_cookies}, "
+                  f"{extra}): {str(e)[:180]}", file=sys.stderr)
     if last_err is not None:
         raise last_err
 
