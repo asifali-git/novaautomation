@@ -1144,7 +1144,8 @@ function renderJobAnalytics(d) {
   const recent = d.recent || [];
   $('an-recent-table').querySelector('tbody').innerHTML = recent.map(v => `<tr>
     <td><div class="cell-title">${esc(v.title || v.video_key)}</div>
-        <div class="cell-sub">${ytLinkFrom(v)}</div></td>
+        <div class="cell-sub">${ytLinkFrom(v)}</div>
+        ${ipLine(v)}</td>
     <td>${statusBadge(v.status)} ${(v.retry_count || 0) > 0 ? `<span class="badge warn">↻ ${v.retry_count}/3</span>` : ''}</td>
     <td class="muted">${(v.retry_count || 0)}/3</td>
     <td class="muted">${v.duration ? Math.round(v.duration) + 's' : '—'}</td>
@@ -1160,6 +1161,18 @@ function ytLinkFrom(v) {
     if (ref.id && ref.provider === 'youtube') return `<a href="https://youtu.be/${esc(ref.id)}" target="_blank" rel="noopener">YouTube ↗</a>`;
   } catch (_) {}
   return '';
+}
+
+// Exit-IP audit line: which UK proxy IP downloaded and which IP uploaded.
+function ipLine(v) {
+  let ref = {};
+  try { ref = v.upload_ref ? JSON.parse(v.upload_ref) : {}; } catch (_) {}
+  const dl = ref.download_ip || {};
+  const up = ref._exit_ip || (ref.social && ref.social._exit_ip) || {};
+  const bits = [];
+  if (dl.ip) bits.push(`⬇ ${esc(dl.ip)}${dl.country ? ` ${esc(dl.country)}` : ''}`);
+  if (up.ip) bits.push(`⬆ ${esc(up.ip)}${up.country ? ` ${esc(up.country)}` : ''}`);
+  return bits.length ? `<div class="cell-sub" title="Exit IP audit (all traffic via UK proxy)">🌐 ${bits.join(' · ')}</div>` : '';
 }
 
 /* ===== Dashboard live card ===== */

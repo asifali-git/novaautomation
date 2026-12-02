@@ -476,6 +476,15 @@ def run():
         return 0
     print(f"[download] {src} ({os.path.getsize(src)//1024} KB)")
 
+    # IP audit: record the public exit IP used for THIS download (UK proxy).
+    dl_ip = {}
+    try:
+        from ip_audit import exit_ip
+        dl_ip = exit_ip()
+        print(f"[ip-audit] download IP {dl_ip.get('ip') or '?'} | proxy={dl_ip.get('proxy')}")
+    except Exception as exc:
+        print(f"[ip-audit] download IP check failed: {str(exc)[:120]}", file=sys.stderr)
+
     # Shorts/Reels only: reject long source videos instead of clipping them.
     try:
         src_dur = an.probe_duration(src)
@@ -594,7 +603,8 @@ def run():
     # 6. Social upload — skip when the task says "download only for app".
     if os.getenv("NOVA_UPLOAD_SOCIAL", "1") == "0":
         print("[upload] skipped by task rule (upload_social=0)")
-        set_status(vid, status="uploaded", upload_ref=json.dumps({"provider": "app-only", "id": None}))
+        set_status(vid, status="uploaded", upload_ref=json.dumps(
+            {"provider": "app-only", "id": None, "download_ip": dl_ip}))
         return 0
 
     set_status(vid, status="uploading")
@@ -659,7 +669,7 @@ def run():
             print(f"[social] upload failed: {e}", file=sys.stderr)
             social_results = {"error": str(e)}
 
-    upload_ref = {"provider": "youtube", "id": video_id}
+    upload_ref = {"provider": "youtube", "id": video_id, "download_ip": dl_ip}
     if social_results:
         upload_ref["social"] = social_results
 
