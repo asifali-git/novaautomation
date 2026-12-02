@@ -308,15 +308,18 @@ def _fb_single_video(url: str):
     m = re.search(r"/reel/(\d{10,})", url)
     if m:
         return [(int(time.time()), m.group(1))]
-    # /share/r/<shortcode> — resolve to the real reel id via yt-dlp metadata.
-    m = re.search(r"/share/r/([A-Za-z0-9_-]+)", url)
+    # /share/r/<shortcode> OR /share/<shortcode> — resolve to real reel id.
+    m = re.search(r"/share(?:/r)?/([A-Za-z0-9_-]+)", url)
     if m:
         try:
             ydl_opts = {
                 "quiet": True, "no_warnings": True, "skip_download": True,
             }
-            # Single public reels resolve without cookies; the hub's FB cookie
-            # file is JSON (not Netscape) and breaks yt-dlp here.
+            proxy = _proxy_url()
+            if proxy:
+                ydl_opts["proxy"] = proxy
+            # Single public reels can resolve without source-scrape cookies;
+            # page-level feed scraping still uses FB_SOURCE_COOKIES_B64.
             import yt_dlp
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(url, download=False)

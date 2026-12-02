@@ -31,6 +31,7 @@ jobs:
       - name: Safe cookie shape + real source download test
         env:
           NOVA_PROXY: ${{ secrets.NOVA_PROXY }}
+          FASTSAVER_API_KEY: ${{ secrets.FASTSAVER_API_KEY }}
           URL_TEST: 'https://www.youtube.com/shorts/IYM6cltcI7U'
         run: |
           PYTHONPATH=pipeline python3 -c '

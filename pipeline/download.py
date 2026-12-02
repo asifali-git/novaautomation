@@ -73,7 +73,23 @@ def _is_youtube(url):
 
 
 def _fastsaver_keys():
-    return apikeys.keys("fastsaver", "FASTSAVER_API_KEYS", "FASTSAVER_API_KEY")
+    keys = apikeys.keys("fastsaver", "FASTSAVER_API_KEYS", "FASTSAVER_API_KEY")
+    if keys:
+        return keys
+    # Project-folder fallback (never printed, never committed).
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for name in ("fast api key.txt", "fastsaver api key.txt", "fast api.txt", "fastsaver.txt"):
+        path = os.path.join(root, name)
+        try:
+            raw = open(path, encoding="utf-8").read().strip()
+        except Exception:
+            continue
+        for line in raw.splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                keys.append(line)
+                break
+    return keys
 
 
 def _quality_ladder():
@@ -183,13 +199,13 @@ def _yt_attempts(url):
 def download(url, out_dir="work"):
     """Download `url` into out_dir. Returns (file_path, info_dict)."""
     os.makedirs(out_dir, exist_ok=True)
-    # YouTube: FastSaver API only when credits remain. With no keys/credits this
-    # wastes 4 API calls on every video, so default to the free ytdlp path.
-    # Set NOVA_USE_FASTSAVER=1 only if the paid provider is topped up.
+    # FastSaver is used ONLY for YouTube source download when a key exists.
+    # Everything else keeps the normal path. Failure falls back to yt-dlp.
     use_fastsaver = (
         _is_youtube(url)
-        and os.getenv("NOVA_USE_FASTSAVER", "0") == "1"
-        and apikeys.setting("download_provider", "ytdlp") != "ytdlp"
+        and bool(_fastsaver_keys())
+        and os.getenv("NOVA_USE_FASTSAVER", "1") != "0"
+        and apikeys.setting("download_provider", "fastsaver") != "ytdlp"
     )
     if use_fastsaver:
         p = _download_fastsaver(url, out_dir)
