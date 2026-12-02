@@ -1,0 +1,41 @@
+name: diag-douyin-cookies
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test anonymous Douyin cookies with yt-dlp
+        env:
+          NOVA_PROXY: ${{ secrets.NOVA_PROXY }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q playwright yt-dlp
+          python3 -c '
+          import sys, yt_dlp
+          sys.path.insert(0, "pipeline")
+          from douyin_profile import fresh_cookie_file
+          cf = fresh_cookie_file()
+          names = [l.split("\t")[5] for l in open(cf, encoding="utf-8") if "\t" in l]
+          print("COOKIE_NAMES", names[:20])
+          print("HAS_S_V_WEB_ID", "s_v_web_id" in names)
+          url = "https://www.douyin.com/video/7714045843494803087"
+          opts = {"quiet": True, "skip_download": True, "cookiefile": cf,
+                  "socket_timeout": 30, "no_warnings": False}
+          try:
+              with yt_dlp.YoutubeDL(opts) as y:
+                  info = y.extract_info(url, download=False)
+              print("YTDLP_OK", str(info.get("title"))[:80], info.get("duration"))
+          except Exception as e:
+              print("YTDLP_ERR", str(e)[:220])
+          '
