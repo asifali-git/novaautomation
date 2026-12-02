@@ -149,7 +149,7 @@ def flat_recent(url, cookiefile=None, proxy=None, n=5):
     items = [{
         "id": e.get("id"),
         "title": e.get("title"),
-        "url": e.get("webpage_url") or e.get("url") or url,
+        "url": e.get("url") or e.get("webpage_url") or url,
         "duration": e.get("duration"),
     } for e in entries[:n]]
     ids = [x.get("id") for x in items if x.get("id") is not None]
@@ -439,7 +439,12 @@ def _fb_fetch_feed(url, uid):
         raise ValueError(
             "FB_SOURCE_COOKIES_B64 missing/empty — FB source-scrape cookies "
             "live in the repo secret now (not in Connected Accounts)")
-    proxy = (os.getenv("FB_SOURCE_PROXY") or "").strip() or None
+    proxy = (
+        os.getenv("FB_SOURCE_PROXY") or os.getenv("NOVA_PROXY") or
+        os.getenv("PROXY_URL") or os.getenv("WEBSHARE_PROXY") or ""
+    ).strip() or None
+    if proxy and "://" not in proxy:
+        proxy = "http://" + proxy
     prox = {"http": proxy, "https": proxy} if proxy else None
     variants = [f"https://{h}/{page}/reels{q}"
                 for h in ("www.facebook.com", "m.facebook.com")
