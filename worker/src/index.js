@@ -1231,13 +1231,13 @@ async function userFromRequest(req, env) {
   return { id: row.id, username: row.username, email: row.email, is_admin: !!row.is_admin, created_at: row.created_at };
 }
 
-// Fire GitHub process.yml dispatch. Primary trigger for both new videos and
+// Fire a GitHub workflow dispatch. Primary trigger for both new videos and
 // manual jobs (fastpoll only detects; it fires only as a fallback).
-async function dispatchProcess(env, inputs) {
+async function dispatchWorkflow(env, file, inputs) {
   const token = env.GH_TOKEN;
   const repo = env.GH_REPO || 'asifali-git/novaautomation';
   if (!token) throw new Error('GH_TOKEN not set on worker');
-  const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/process.yml/dispatches`, {
+  const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${file}/dispatches`, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${token}`,
@@ -1254,6 +1254,10 @@ async function dispatchProcess(env, inputs) {
   return true;
 }
 
+function dispatchProcess(env, inputs) {
+  return dispatchWorkflow(env, 'process.yml', inputs);
+}
+
 // --- Router -----------------------------------------------------------------
 
 export default {
@@ -1268,6 +1272,15 @@ export default {
         console.log('render wake', r.status);
       } catch (e) {
         console.log('render wake fail', e && e.message);
+      }
+      // GitHub's own `schedule` for check.yml can be paused/throttled (seen on
+      // 1 Dec 2026 — auto-detection stopped for hours). This worker cron is the
+      // reliable backup: kick detection every tick so YT/FB feeds keep polling.
+      try {
+        await dispatchWorkflow(env, 'check.yml', {});
+        console.log('cron detection kick ok');
+      } catch (e) {
+        console.log('cron detection kick fail', e && e.message);
       }
       // Stranded videos: detected, never dispatched, >5 min old.
       try {
