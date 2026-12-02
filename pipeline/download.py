@@ -45,7 +45,7 @@ def _cookies_opt(url=None):
         try:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             from douyin_profile import fresh_cookie_file
-            return {"cookiefile": fresh_cookie_file()}
+            return {"cookiefile": fresh_cookie_file(url)}
         except Exception as e:
             print(f"[download] douyin anonymous cookies failed: {str(e)[:140]}", file=sys.stderr)
     path = os.getenv("COOKIES_FILE")

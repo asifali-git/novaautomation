@@ -47,7 +47,7 @@ def _pw_proxy(raw: str):
     return out
 
 
-def fresh_cookie_file() -> str:
+def fresh_cookie_file(target_url: str = "") -> str:
     """Generate throwaway anonymous Douyin cookies via headless Chrome.
 
     No user account / pasted cookies needed — the browser simply visits the
@@ -77,8 +77,9 @@ def fresh_cookie_file() -> str:
                     ctx_kw["proxy"] = use_proxy
                 ctx = browser.new_context(**ctx_kw)
                 page = ctx.new_page()
-                page.goto("https://www.douyin.com/", wait_until="domcontentloaded", timeout=60000)
-                page.wait_for_timeout(6000)
+                page.goto(target_url or "https://www.douyin.com/",
+                          wait_until="domcontentloaded", timeout=60000)
+                page.wait_for_timeout(10000)
                 cookies = ctx.cookies()
                 if cookies:
                     break

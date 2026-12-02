@@ -119,7 +119,7 @@ def download_best(url, out_dir="work"):
             if "douyin.com" in (url or "").lower():
                 try:
                     from douyin_profile import fresh_cookie_file
-                    opts["cookiefile"] = fresh_cookie_file()
+                    opts["cookiefile"] = fresh_cookie_file(url)
                 except Exception as e:
                     print(f"[download] douyin anon cookies failed: {str(e)[:120]}", file=sys.stderr)
             else:

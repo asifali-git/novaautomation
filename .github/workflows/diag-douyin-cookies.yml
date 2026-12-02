@@ -25,7 +25,7 @@ jobs:
           import sys, yt_dlp
           sys.path.insert(0, "pipeline")
           from douyin_profile import fresh_cookie_file
-          cf = fresh_cookie_file()
+          cf = fresh_cookie_file("https://www.douyin.com/video/7714045843494803087")
           names = [l.split("\t")[5] for l in open(cf, encoding="utf-8") if "\t" in l]
           print("COOKIE_NAMES", names[:20])
           print("HAS_S_V_WEB_ID", "s_v_web_id" in names)
