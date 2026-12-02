@@ -1,0 +1,27 @@
+name: diag-worker-cron
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Worker secret names + live logs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        working-directory: worker
+        run: |
+          npx --yes wrangler@3.90.0 secret list 2>&1 | grep -iE 'GH_TOKEN|WORKER_URL|INTERNAL_TOKEN' || true
+          timeout 180 npx --yes wrangler@3.90.0 tail novaautomation --format plain > tail.log 2>&1 || true
+          echo '--- cron/dispatch lines ---'
+          grep -iE 'cron detection|gh dispatch|sweep dispatched|dispatch fail' tail.log | tail -40 || true
