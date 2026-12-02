@@ -141,6 +141,11 @@ def _duration(path):
 
 
 def _post_video(endpoint, path, tok, desc, published):
+    proxy = (
+        os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
+        os.getenv("WEBSHARE_PROXY") or ""
+    ).strip()
+    proxies = {"http": proxy, "https": proxy} if proxy else None
     with open(path, "rb") as f:
         r = requests.post(
             f"{GRAPH}/{endpoint}",
@@ -148,6 +153,7 @@ def _post_video(endpoint, path, tok, desc, published):
                   "description": desc or "",
                   "published": "true" if published else "false"},
             files={"source": (os.path.basename(path), f, "video/mp4")},
+            proxies=proxies,
             timeout=900)
     try:
         return r.status_code, (r.json() if r.content else {})

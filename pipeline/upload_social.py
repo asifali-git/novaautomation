@@ -1567,9 +1567,21 @@ def upload_instagram(video_path, description, account_id=None):
 def upload_all(video_path, title, description):
     """Upload to selected platforms (from task.dest_platforms). Returns results.
     dest_platforms format: "youtube,tiktok:3,instagram:5,facebook"
-    where ":3" is optional account ID."""
+    where ":3" is optional account ID.
+
+    Every run records the public exit IP so we can prove uploads came from the
+    expected UK proxy (not an exposed datacenter IP -> shadowban risk).
+    """
     enabled = _get_enabled_platforms()
     results = {}
+    try:
+        from ip_audit import exit_ip
+        _ip = exit_ip()
+        results["_exit_ip"] = _ip
+        print(f"[ip-audit] exit IP {_ip['ip'] or 'unknown'} | country={_ip['country'] or '?'} | proxy={_ip['proxy']}")
+    except Exception as exc:
+        print(f"[ip-audit] failed: {str(exc)[:120]}", file=sys.stderr)
+        results["_exit_ip"] = {"ip": "", "country": "", "proxy": "unknown", "error": str(exc)[:120]}
 
     if not enabled:
         print("[social] no platforms selected for this source")
