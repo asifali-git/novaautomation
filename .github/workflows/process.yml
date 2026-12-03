@@ -99,7 +99,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           PRIVACY: ${{ vars.PRIVACY || 'public' }}
-          MAX_SECS: ${{ vars.MAX_SECS || '200' }}
+          MAX_SECS: ${{ vars.MAX_SECS || '180' }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGES_JSON: ${{ secrets.FB_PAGES_JSON }}
@@ -127,7 +127,7 @@ jobs:
           ANALYZE: ${{ vars.ANALYZE || 'true' }}
           VOICEOVER: ${{ vars.VOICEOVER || 'true' }}
           STRICT_EDIT: ${{ vars.STRICT_EDIT || 'true' }}
-          MAX_SECS: ${{ vars.MAX_SECS || '200' }}
+          MAX_SECS: ${{ vars.MAX_SECS || '180' }}
           PRIVACY: ${{ vars.PRIVACY || 'public' }}
           FB_PAGE_URL: ${{ vars.FB_PAGE_URL || '' }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}

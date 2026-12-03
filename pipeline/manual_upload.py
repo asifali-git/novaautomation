@@ -47,7 +47,7 @@ TOKEN = os.getenv("INTERNAL_TOKEN", "")
 OPENROUTER_KEY = (apikeys.keys("openrouter", "OPENROUTER_API_KEYS", "OPENROUTER_API_KEY") or [""])[0]
 NVIDIA_KEY = (apikeys.keys("nvidia", "NVIDIA_API_KEYS", "NVIDIA_API_KEY") or [""])[0]
 PRIVACY = os.getenv("PRIVACY", "public")
-MAX_SECS = float(os.getenv("MAX_SECS", "200"))
+MAX_SECS = float(os.getenv("MAX_SECS", "180"))
 
 
 def _h():

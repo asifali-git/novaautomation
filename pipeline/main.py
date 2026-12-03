@@ -38,9 +38,9 @@ import upload_social as us
 WORKER = os.getenv("WORKER_URL", "").rstrip("/")
 TOKEN = os.getenv("INTERNAL_TOKEN", "")
 try:
-    MAX_SECS = float(apikeys.setting("max_secs", os.getenv("MAX_SECS", "60")) or 60)
+    MAX_SECS = float(apikeys.setting("max_secs", os.getenv("MAX_SECS", "180")) or 180)
 except (TypeError, ValueError):
-    MAX_SECS = 60.0
+    MAX_SECS = 180.0
 ANALYZE = os.getenv("ANALYZE", "true").lower() in ("1", "true", "yes")
 VOICEOVER = os.getenv("VOICEOVER", "true").lower() in ("1", "true", "yes")
 STRICT_EDIT = os.getenv("STRICT_EDIT", "true").lower() in ("1", "true", "yes")
@@ -453,13 +453,12 @@ def run():
     except Exception as exc:
         print(f"[ip-audit] download IP check failed: {str(exc)[:120]}", file=sys.stderr)
 
-    # Shorts/Reels only for non-YouTube. YouTube long videos + shorts are eligible.
+    # Shorts/Reels only: reject long source videos instead of clipping them.
     try:
         src_dur = an.probe_duration(src)
     except Exception:
         src_dur = None
-    is_yt_source = "youtube.com" in (url or "").lower() or "youtu.be" in (url or "").lower()
-    if src_dur and MAX_SECS and not is_yt_source and src_dur > MAX_SECS + 1:
+    if src_dur and MAX_SECS and src_dur > MAX_SECS + 1:
         msg = f"skipped: {src_dur:.0f}s source is over the {MAX_SECS:.0f}s shorts limit"
         print(f"[skip] {msg}")
         set_status(vid, status="skipped", error=msg, duration=src_dur)

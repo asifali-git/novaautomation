@@ -37,7 +37,7 @@ GH_TOKEN = os.getenv("GH_TOKEN", "")
 GH_REPO = os.getenv("GH_REPO", "")  # e.g. "asifali-git/novaautomation"
 POLL_MIN = int(os.getenv("POLL_MIN", "8"))
 POLL_MAX = int(os.getenv("POLL_MAX", "12"))
-MAX_SECS = int(os.getenv("MAX_SECS", "60"))  # shorts/reels only; 0 disables the filter
+MAX_SECS = int(os.getenv("MAX_SECS", "180"))  # shorts only; 1s..180s; 0 disables the filter
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("fastpoll")
@@ -932,7 +932,7 @@ _YT_TAB_RE = re.compile(r"/(videos|shorts|streams|playlists|featured)/?(?:[?#]|$
 
 
 def _yt_tab_url(url):
-    """Bare YouTube channel root -> /videos tab (chronological, no featured/pins).
+    """Bare YouTube channel root -> /shorts tab (shorts only).
 
     Playlists, /watch links, youtu.be and already-tabbed URLs pass through.
     """
@@ -944,7 +944,7 @@ def _yt_tab_url(url):
         return u
     if _YT_TAB_RE.search(low):
         return u
-    return u.split("?")[0].split("#")[0].rstrip("/") + "/videos"
+    return u.split("?")[0].split("#")[0].rstrip("/") + "/shorts"
 
 
 def _yt_base_channel(url):
@@ -954,35 +954,16 @@ def _yt_base_channel(url):
 
 
 def _yt_flat_recent(url, cookiefile=None, proxy=None, n=5):
-    """YouTube flat detection with tab fallbacks.
-
-    A channel may not expose a /videos tab (new/shorts-only channels).
-    Try /videos, then /shorts, /streams, then the bare channel root.
-    """
+    """YouTube Shorts-only detection. Long /videos /streams are NOT used."""
     u = (url or "").strip()
     low = u.lower()
+    # Single non-Shorts watch links are still duration-filtered downstream.
     if "youtu.be" in low or "/watch" in low or "list=" in low or "/playlist" in low:
         return flat_recent(u, cookiefile=cookiefile, proxy=proxy, n=n)
     base = _yt_base_channel(u)
-    candidates = []
-    for cand in (_yt_tab_url(u), base + "/shorts", base + "/streams", base):
-        cand = cand.rstrip("/")
-        if cand and cand not in candidates:
-            candidates.append(cand)
-    last_err = None
-    for cand in candidates:
-        try:
-            items = flat_recent(cand, cookiefile=cookiefile, proxy=proxy, n=n)
-            if items:
-                if cand != _yt_tab_url(u):
-                    log.info("yt tab fallback: %s -> %s", _yt_tab_url(u), cand)
-                return items
-        except Exception as e:
-            last_err = e
-            log.info("yt tab %s failed (%s); trying next", cand, str(e)[:140])
-    if last_err is not None:
-        raise last_err
-    raise RuntimeError(f"no entries returned for {u}")
+    cand = (base + "/shorts").rstrip("/")
+    items = flat_recent(cand, cookiefile=cookiefile, proxy=proxy, n=n)
+    return items
 
 
 def _yt_cookiefile():
@@ -1157,9 +1138,8 @@ def _check_task(t, new_ids, fetch_fb=True, undispached=None):
     # Unknown durations are kept (the pipeline re-checks after download).
     raw_newest = str(items[0].get("id") or "")
     all_items = items
-    is_youtube_task = platform == "youtube" or "youtube.com" in (url or "").lower() or "youtu.be" in (url or "").lower()
-    # User rule: YouTube long videos AND shorts are eligible; only non-YT shorts are length-limited.
-    if MAX_SECS and not is_fb and not is_youtube_task:
+    # Shorts-only: drop any entry whose duration exceeds the shorts cap.
+    if MAX_SECS and not is_fb:
         kept = []
         skipped = 0
         for x in items:
