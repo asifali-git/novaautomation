@@ -14,6 +14,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,7 +39,8 @@ fun PlayerScreen(
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val player = remember(uri) { buildPlayer(ctx, uri) }
+    var playbackError by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
+    val player = remember(uri) { buildPlayer(ctx, uri) { msg -> playbackError = msg } }
 
     DisposableEffect(player) {
         onDispose { player.release() }
@@ -57,6 +61,15 @@ fun PlayerScreen(
         },
     ) { pad ->
         Box(Modifier.fillMaxSize().background(Color.Black)) {
+            playbackError?.let { msg ->
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                ) {
+                    Text("Playback failed: $msg", color = androidx.compose.ui.graphics.Color.White)
+                }
+            }
             AndroidView(
                 modifier = Modifier.fillMaxSize().padding(pad),
                 factory = { c ->
@@ -77,8 +90,13 @@ fun PlayerScreen(
     }
 }
 
-private fun buildPlayer(ctx: Context, uri: Uri): ExoPlayer =
+private fun buildPlayer(ctx: Context, uri: Uri, onError: (String) -> Unit): ExoPlayer =
     ExoPlayer.Builder(ctx).build().apply {
+        addListener(object : androidx.media3.common.Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                onError(error.message ?: error.errorCodeName)
+            }
+        })
         setMediaItem(MediaItem.fromUri(uri))
         prepare()
         playWhenReady = true

@@ -34,8 +34,8 @@ object Gallery {
         }
     }
 
-    /** Save a file via streaming (never load a 47 MB video into memory). */
-    fun saveFile(ctx: Context, fileName: String, source: java.io.File) {
+    /** Save a file via streaming (never load a 47 MB video into memory). Returns saved Uri. */
+    fun saveFile(ctx: Context, fileName: String, source: java.io.File): android.net.Uri {
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -59,6 +59,13 @@ object Gallery {
             values.clear()
             values.put(MediaStore.Video.Media.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                runCatching {
+                    val c = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)
+                    c?.use { if (it.moveToFirst()) it.getString(0)?.let { p -> MediaScannerConnection.scanFile(ctx, arrayOf(p), arrayOf("video/mp4"), null) } }
+                }
+            }
+            return uri
         } catch (e: Exception) {
             resolver.delete(uri, null, null)
             throw e

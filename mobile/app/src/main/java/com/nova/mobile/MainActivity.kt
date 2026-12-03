@@ -238,9 +238,8 @@ class MainActivity : ComponentActivity() {
                     onManualDownload = { DownloadQueue.enqueue(this@MainActivity, it, true) },
                     onCancel = { DownloadQueue.cancel(this@MainActivity, it) },
                     onPlay = { d ->
-                        Gallery.find(this@MainActivity, d.fileName)?.let { uri ->
-                            go(Screen.Player(uri, d.title.ifBlank { d.fileName }))
-                        }
+                        val uri = Gallery.find(this@MainActivity, d.fileName) ?: android.net.Uri.parse(d.catboxUrl)
+                        go(Screen.Player(uri, d.title.ifBlank { d.fileName }))
                     },
                     onDelete = { d ->
                         Gallery.delete(this@MainActivity, d.fileName)
@@ -371,9 +370,8 @@ class MainActivity : ComponentActivity() {
                 },
                 onCancel = { DownloadQueue.cancel(this@MainActivity, s.id) },
                 onPlay = {
-                    Gallery.find(this@MainActivity, s.fileName)?.let { uri ->
-                        go(Screen.Player(uri, s.title.ifBlank { s.fileName }))
-                    }
+                    val uri = Gallery.find(this@MainActivity, s.fileName) ?: android.net.Uri.parse(s.url)
+                    go(Screen.Player(uri, s.title.ifBlank { s.fileName }))
                 },
                 workId = workId,
                 ctx = this@MainActivity,
