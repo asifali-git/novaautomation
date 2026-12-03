@@ -1,0 +1,19 @@
+name: diag-stuck
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CF_API_TOKEN }}
+          accountId: ${{ secrets.CF_ACCOUNT_ID }}
+          workingDirectory: worker
+          command: d1 execute novaautomation --remote --command="SELECT v.id,v.task_id,v.video_key,v.title,v.status,v.retry_count,v.error,v.dispatched_at,v.updated_at,t.source_url FROM videos v LEFT JOIN tasks t ON t.id=v.task_id WHERE v.status IN ('detected','downloading','analyzing','voiceover','editing','metadata','uploading') AND (t.source_url LIKE '%indonesianfruits%' OR v.task_id=27) ORDER BY v.id DESC LIMIT 10;"
