@@ -1157,7 +1157,9 @@ def _check_task(t, new_ids, fetch_fb=True, undispached=None):
     # Unknown durations are kept (the pipeline re-checks after download).
     raw_newest = str(items[0].get("id") or "")
     all_items = items
-    if MAX_SECS and not is_fb:
+    is_youtube_task = platform == "youtube" or "youtube.com" in (url or "").lower() or "youtu.be" in (url or "").lower()
+    # User rule: YouTube long videos AND shorts are eligible; only non-YT shorts are length-limited.
+    if MAX_SECS and not is_fb and not is_youtube_task:
         kept = []
         skipped = 0
         for x in items:
