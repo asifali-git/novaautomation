@@ -535,7 +535,8 @@ def run():
         return 0
     # 5. Deliver to the mobile app (Catbox + FCM) before social upload.
     # Per-task rule: send_to_app=0 -> skip; app_file = raw|edited|both.
-    if os.getenv("NOVA_SEND_TO_APP", "1") != "0":
+    _send_to_app = str(os.getenv("NOVA_SEND_TO_APP", "1")).strip().lower()
+    if _send_to_app not in ("0", "false", "off", "no", "none"):
         try:
             # Runner cwd = pipeline/, so import the sibling module directly.
             import catbox_push
@@ -631,7 +632,7 @@ def run():
             {"provider": "youtube", "id": video_id, "social": "pending"}))
         try:
             social_results = us.upload_all(
-                out_path, meta["title"], meta["description"])
+                out_path, meta["title"], meta["description"], meta.get("hashtags") or [])
             print(f"[social] results: {social_results}")
         except Exception as e:
             print(f"[social] upload failed: {e}", file=sys.stderr)

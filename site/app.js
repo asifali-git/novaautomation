@@ -574,7 +574,7 @@ $('add-form')?.addEventListener('submit', async e => {
     }
   });
   // App-only task: no platform needed as long as "Send to app" is enabled.
-  const sendApp = $('f-send-app')?.checked !== false && ($('f-app-file')?.value || 'edited') !== 'off';
+  const sendApp = $('f-send-app')?.checked === true && ($('f-app-file')?.value || 'edited') !== 'off';
   const appFile = $('f-app-file')?.value || 'edited';
   if (dest.length === 0 && !sendApp) return toast('Select a platform or turn on "Send to app"', 'err');
   const editOn = $('f-edit')?.checked !== false;
@@ -602,7 +602,7 @@ $('add-form')?.addEventListener('submit', async e => {
             upload_social: uploadSocial ? 1 : 0,
           }),
         });
-      } catch (_) { /* rule save is best-effort */ }
+      } catch (err) { toast('Delivery rule save failed: ' + err.message, 'err'); }
     }
     toast('Source added successfully');
     closeModal();
