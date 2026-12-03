@@ -1,0 +1,45 @@
+name: diag-douyin-cookieless
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q -r pipeline/requirements.txt playwright
+      - name: No-cookie Douyin download via proxy IP
+        env:
+          NOVA_PROXY: ${{ secrets.NOVA_PROXY }}
+          COOKIE_B64: ''
+          COOKIES_FILE: ''
+          FB_SOURCE_COOKIES_B64: ''
+        run: |
+          python3 -c '
+          import os, sys, tempfile
+          sys.path.insert(0, "pipeline")
+          for k in ("COOKIES_FILE", "COOKIE_B64", "FB_SOURCE_COOKIES_B64"):
+              os.environ[k] = ""
+          import download
+          url = "https://www.douyin.com/video/7714045843494803087"
+          out = tempfile.mkdtemp(prefix="douyin_nocookie_")
+          print("NO_EXTERNAL_COOKIES", True)
+          print("PROXY_CONFIGURED", bool(os.environ.get("NOVA_PROXY")))
+          try:
+              path, info = download.download(url, out_dir=out)
+              print("DOWNLOAD_OK", bool(path and os.path.exists(path)), os.path.getsize(path) if path and os.path.exists(path) else 0)
+              print("TITLE", str(info.get("title"))[:90])
+          except Exception as e:
+              print("DOWNLOAD_ERR", str(e)[:320])
+          '
