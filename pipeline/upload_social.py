@@ -692,6 +692,9 @@ def _make_driver(headless=True, proxy=None, country=None, profile_dir=None):
     import undetected_chromedriver as uc
 
     profile = _country_profile(country)
+    if not proxy:
+        proxy = (os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
+                 os.getenv("WEBSHARE_PROXY") or "").strip() or None
     server, auth = _normalize_proxy(proxy)
     relay = None
 
@@ -1564,10 +1567,34 @@ def upload_instagram(video_path, description, account_id=None):
 
 # ─────────────────────────── MAIN ───────────────────────────
 
-def upload_all(video_path, title, description):
+def _norm_hashtags(tags):
+    """['#x', 'y', ...] -> ['#x', '#y', ...] deduped."""
+    out = []
+    for t in tags or []:
+        s = str(t).strip()
+        if not s:
+            continue
+        if not s.startswith("#"):
+            s = "#" + s.lstrip("#")
+        if s not in out:
+            out.append(s)
+    return out
+
+
+def _append_hashtags(caption, tags):
+    tagtext = " ".join(_norm_hashtags(tags))
+    if not tagtext:
+        return caption
+    # Avoid duplicate hashtag block if caller already included them.
+    if tagtext in caption:
+        return caption
+    return (caption + "\n\n" + tagtext).strip()
+
+
+def upload_all(video_path, title, description, hashtags=None):
     """Upload to selected platforms (from task.dest_platforms). Returns results.
     dest_platforms format: "youtube,tiktok:3,instagram:5,facebook"
-    where ":3" is optional account ID.
+    where ":3" is optional account ID. `hashtags` are appended to caption.
 
     Every run records the public exit IP so we can prove uploads came from the
     expected UK proxy (not an exposed datacenter IP -> shadowban risk).
@@ -1587,7 +1614,7 @@ def upload_all(video_path, title, description):
         print("[social] no platforms selected for this source")
         return results
 
-    caption = f"{title}\n\n{description}".strip()[:2200]
+    caption = _append_hashtags(f"{title}\n\n{description}".strip(), hashtags)[:2200]
     try:
         import upload_fb
         fb_creds = upload_fb.creds_available()

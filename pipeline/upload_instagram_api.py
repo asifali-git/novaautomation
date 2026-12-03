@@ -24,6 +24,14 @@ GRAPH = f"https://graph.facebook.com/{os.getenv('GRAPH_VERSION', 'v23.0')}"
 CAPTION_MAX = 2200
 
 
+def _proxy_requests():
+    p = (os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
+         os.getenv("WEBSHARE_PROXY") or "").strip()
+    if p and "://" not in p:
+        p = "http://" + p
+    return {"http": p, "https": p} if p else {}
+
+
 def _creds():
     tok = (os.getenv("FB_PAGE_TOKEN") or "").strip()
     pid = (os.getenv("FB_PAGE_ID") or "").strip()
@@ -37,7 +45,7 @@ def _ig_user_id(tok, pid):
     r = requests.get(f"{GRAPH}/{pid}",
                      params={"fields": "instagram_business_account",
                              "access_token": tok},
-                     timeout=30)
+                     timeout=30, proxies=_proxy_requests())
     j = r.json() if r.content else {}
     ig = j.get("instagram_business_account") or {}
     if not ig.get("id"):
@@ -66,7 +74,7 @@ def _host(path):
                 "https://litterbox.catbox.moe/resources/internals/api.php",
                 data={"reqtype": "fileupload", "time": "12h"},
                 files={"fileToUpload": (name, f, "video/mp4")},
-                headers=ua, timeout=600)
+                headers=ua, timeout=600, proxies=_proxy_requests())
             url = (r.text or "").strip()
             if r.status_code != 200 or not url.startswith("http"):
                 raise RuntimeError(
@@ -74,7 +82,7 @@ def _host(path):
             return url
         r = requests.post("https://uguu.se/upload.php",
                           files=[("files[]", (name, f, "video/mp4"))],
-                          headers=ua, timeout=600)
+                          headers=ua, timeout=600, proxies=_proxy_requests())
         j = r.json() if r.content else {}
         fl = j.get("files") or []
         url = str(fl[0].get("url") or "") if fl else ""
@@ -101,7 +109,7 @@ def upload(video_path, caption="", media_type="REELS", poll_s=300):
                             "video_url": pub_url,
                             "caption": cap,
                             "access_token": tok},
-                      timeout=60)
+                      timeout=60, proxies=_proxy_requests())
     j = r.json() if r.content else {}
     cid = str(j.get("id") or "")
     if r.status_code != 200 or not cid:
@@ -118,7 +126,7 @@ def upload(video_path, caption="", media_type="REELS", poll_s=300):
             rr = requests.get(f"{GRAPH}/{cid}",
                               params={"fields": "status_code",
                                       "access_token": tok},
-                              timeout=30)
+                              timeout=30, proxies=_proxy_requests())
             state = str((rr.json() or {}).get("status_code") or "")
         except Exception:
             state = ""
@@ -133,7 +141,7 @@ def upload(video_path, caption="", media_type="REELS", poll_s=300):
 
     r2 = requests.post(f"{GRAPH}/{ig}/media_publish",
                        data={"creation_id": cid, "access_token": tok},
-                       timeout=60)
+                       timeout=60, proxies=_proxy_requests())
     j2 = r2.json() if r2.content else {}
     mid = str(j2.get("id") or "")
     if r2.status_code != 200 or not mid:
@@ -146,7 +154,7 @@ def upload(video_path, caption="", media_type="REELS", poll_s=300):
     try:
         rp = requests.get(f"{GRAPH}/{mid}",
                           params={"fields": "permalink", "access_token": tok},
-                          timeout=30)
+                          timeout=30, proxies=_proxy_requests())
         permalink = str((rp.json() or {}).get("permalink") or "")
     except Exception:
         pass

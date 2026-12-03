@@ -9,6 +9,17 @@ UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=res
 SCOPES = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
 
 
+def _proxy_requests():
+    """Configured UK/static proxy for YouTube OAuth + upload (no secret output)."""
+    p = (
+        os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
+        os.getenv("WEBSHARE_PROXY") or ""
+    ).strip()
+    if p and "://" not in p:
+        p = "http://" + p
+    return {"http": p, "https": p} if p else {}
+
+
 def _client_creds():
     # Optional per-login override (multi-project quota); fall back to env.
     cid = os.getenv("YT_CLIENT_ID")
@@ -50,6 +61,7 @@ def refresh_access_token():
             "grant_type": "refresh_token",
         },
         timeout=30,
+        proxies=_proxy_requests(),
     )
     r.raise_for_status()
     return r.json()["access_token"]
@@ -79,7 +91,8 @@ def upload_video(file_path, title, description="", tags=None, privacy="public", 
         "X-Upload-Content-Length": str(size),
         "X-Upload-Content-Type": "video/mp4",
     }
-    r = requests.post(UPLOAD_URL, headers=headers, data=json.dumps(meta), timeout=60)
+    r = requests.post(UPLOAD_URL, headers=headers, data=json.dumps(meta), timeout=60,
+                      proxies=_proxy_requests())
     r.raise_for_status()
     upload_url = r.headers.get("Location")
     if not upload_url:
@@ -94,7 +107,8 @@ def upload_video(file_path, title, description="", tags=None, privacy="public", 
             "Content-Length": str(len(chunk)),
             "Content-Range": f"bytes {start}-{end}/{size}",
         }
-        return requests.put(upload_url, headers=h, data=chunk, timeout=300)
+        return requests.put(upload_url, headers=h, data=chunk, timeout=300,
+                            proxies=_proxy_requests())
 
     chunk_size = 8 * 1024 * 1024
     start = 0
@@ -118,6 +132,7 @@ def get_channel_title(access_token=None):
         params={"part": "snippet", "mine": "true"},
         headers={"Authorization": f"Bearer {token}"},
         timeout=30,
+        proxies=_proxy_requests(),
     )
     if r.ok:
         items = r.json().get("items") or []
