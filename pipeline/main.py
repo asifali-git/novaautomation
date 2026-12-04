@@ -631,6 +631,12 @@ def run():
         set_status(vid, status="uploading", upload_ref=json.dumps(
             {"provider": "youtube", "id": video_id, "social": "pending"}))
         try:
+            # Conservative anti-spam pacing: random human-like spacing before posting.
+            try:
+                from posting_policy import apply_pacing
+                apply_pacing("social-upload")
+            except Exception as e:
+                print(f"[pacing] skipped: {str(e)[:120]}", file=sys.stderr)
             social_results = us.upload_all(
                 out_path, meta["title"], meta["description"], meta.get("hashtags") or [])
             print(f"[social] results: {social_results}")

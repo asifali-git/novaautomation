@@ -79,8 +79,9 @@ def upload_video(file_path, title, description="", tags=None, privacy="public", 
             "categoryId": category,
         },
         "status": {
-            "privacyStatus": privacy,
+            "privacyStatus": ("private" if os.getenv("SCHEDULED_START_TIME") or os.getenv("YT_SCHEDULED_START_TIME") else privacy),
             "selfDeclaredMadeForKids": False,
+            "notifySubscribers": os.getenv("YT_NOTIFY_SUBSCRIBERS", "1").strip().lower() not in ("0", "false", "off", "no"),
         },
     }
     size = os.path.getsize(file_path)
@@ -91,6 +92,10 @@ def upload_video(file_path, title, description="", tags=None, privacy="public", 
         "X-Upload-Content-Length": str(size),
         "X-Upload-Content-Type": "video/mp4",
     }
+    # Optional scheduled publishing. YouTube requires private until scheduled time.
+    scheduled = (os.getenv("YT_SCHEDULED_START_TIME") or os.getenv("SCHEDULED_START_TIME") or "").strip()
+    if scheduled:
+        meta.setdefault("status", {})["publishAt"] = scheduled
     r = requests.post(UPLOAD_URL, headers=headers, data=json.dumps(meta), timeout=60,
                       proxies=_proxy_requests())
     r.raise_for_status()

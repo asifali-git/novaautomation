@@ -705,7 +705,13 @@ def _make_driver(headless=True, proxy=None, country=None, profile_dir=None):
     opts.add_argument("--no-sandbox")
     opts.add_argument("--disable-dev-shm-usage")
     opts.add_argument("--disable-gpu")
-    opts.add_argument("--window-size=1280,900")
+    try:
+        from session_policy import random_screen_size, random_user_agent
+        _w, _h = random_screen_size()
+        opts.add_argument(f"--window-size={_w},{_h}")
+        opts.add_argument(f"--user-agent={random_user_agent()}")
+    except Exception:
+        opts.add_argument("--window-size=1280,900")
 
     if profile_dir:
         os.makedirs(profile_dir, exist_ok=True)
@@ -733,6 +739,11 @@ def _make_driver(headless=True, proxy=None, country=None, profile_dir=None):
         opts.add_argument("--proxy-bypass-list=<-loopback>")
 
     driver = uc.Chrome(options=opts)
+    try:
+        from session_policy import apply_driver_policy
+        apply_driver_policy(driver)
+    except Exception:
+        pass
     if relay:
         driver._nova_proxy_relay = relay
 

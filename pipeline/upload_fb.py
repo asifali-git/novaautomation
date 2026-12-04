@@ -146,12 +146,24 @@ def _post_video(endpoint, path, tok, desc, published):
         os.getenv("WEBSHARE_PROXY") or ""
     ).strip()
     proxies = {"http": proxy, "https": proxy} if proxy else None
+    data = {"access_token": tok,
+            "description": desc or "",
+            "published": "true" if published else "false",
+            "share_to_feed": os.getenv("FB_SHARE_TO_FEED", "true").strip().lower() not in ("0", "false", "off", "no")}
+    scheduled = (os.getenv("FB_SCHEDULED_PUBLISH_TIME") or os.getenv("SCHEDULED_START_TIME") or "").strip()
+    if scheduled:
+        data["published"] = "false"
+        try:
+            from posting_policy import scheduled_start_ms
+            ms = scheduled_start_ms(scheduled)
+            if ms:
+                data["scheduled_publish_time"] = str(int(ms // 1000))
+        except Exception:
+            data["scheduled_publish_time"] = scheduled
     with open(path, "rb") as f:
         r = requests.post(
             f"{GRAPH}/{endpoint}",
-            data={"access_token": tok,
-                  "description": desc or "",
-                  "published": "true" if published else "false"},
+            data=data,
             files={"source": (os.path.basename(path), f, "video/mp4")},
             proxies=proxies,
             timeout=900)

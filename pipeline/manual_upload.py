@@ -592,8 +592,13 @@ def main():
         if social_dests:
             os.environ["VIDEO_DEST_PLATFORMS"] = ",".join(social_dests)
             try:
-                caption = f"{meta['title']}\n\n{meta['description']}\n\n{' '.join(meta.get('hashtags', [])[:10])}"
-                social_results = us.upload_all(final_path, meta["title"], caption)
+                try:
+                    from posting_policy import apply_pacing
+                    apply_pacing("social-upload")
+                except Exception as e:
+                    print(f"[pacing] skipped: {str(e)[:120]}", file=sys.stderr)
+                social_results = us.upload_all(
+                    final_path, meta["title"], meta["description"], meta.get("hashtags") or [])
                 for plat, ok in social_results.items():
                     if isinstance(ok, dict):
                         entry = {

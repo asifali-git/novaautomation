@@ -108,7 +108,9 @@ def upload(video_path, caption="", media_type="REELS", poll_s=300):
                       data={"media_type": media_type,
                             "video_url": pub_url,
                             "caption": cap,
-                            "access_token": tok},
+                            "access_token": tok,
+                            "share_to_feed": os.getenv("IG_SHARE_TO_FEED", "true").strip().lower() not in ("0", "false", "off", "no"),
+                            "thumb_offset": os.getenv("IG_THUMB_OFFSET", "0")},
                       timeout=60, proxies=_proxy_requests())
     j = r.json() if r.content else {}
     cid = str(j.get("id") or "")
