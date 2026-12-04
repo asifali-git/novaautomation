@@ -1262,6 +1262,26 @@ function dispatchProcess(env, inputs) {
   return dispatchWorkflow(env, 'process.yml', inputs);
 }
 
+async function processRunActive(env) {
+  const token = env.GH_TOKEN;
+  const repo = env.GH_REPO || 'asifali-git/novaautomation';
+  if (!token) return true; // don't reap when we can't verify a runner isn't live
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/process.yml/runs?per_page=5`, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'novaautomation-worker',
+      },
+    });
+    if (!r.ok) return true;
+    const runs = (await r.json()).workflow_runs || [];
+    return runs.some((x) => x.status === 'queued' || x.status === 'in_progress');
+  } catch {
+    return true;
+  }
+}
+
 // --- Router -----------------------------------------------------------------
 
 export default {
@@ -1304,6 +1324,55 @@ export default {
         }
       } catch (e) {
         console.log('video sweep fail', e && e.message);
+      }
+      // Stuck mid-pipeline: no active process run + no update for 10 min ->
+      // reset to detected + redispatch; exhausted after 3 -> failed.
+      try {
+        if (!(await processRunActive(env))) {
+          const mid = LIVE_STATUSES.filter((s) => s !== 'detected');
+          const stuckCutoff = now() - 10 * 60 * 1000;
+          const rows = await env.DB.prepare(
+            `SELECT id, status, COALESCE(retry_count, 0) AS retry_count
+             FROM videos
+             WHERE status IN (${mid.map((s) => `'${s}'`).join(',')}) AND updated_at < ?
+             ORDER BY id ASC LIMIT 10`
+          ).bind(stuckCutoff).all();
+          const list = rows.results || [];
+          const retry = [];
+          for (const r of list) {
+            if ((r.retry_count || 0) >= 3) {
+              await env.DB.prepare(
+                `UPDATE videos SET status = 'failed', error = 'stuck in live status (reaper, retries exhausted)', failed_at = ?, updated_at = ?
+                 WHERE id = ?`
+              ).bind(now(), now(), r.id).run();
+            } else {
+              retry.push(r.id);
+            }
+          }
+          if (retry.length) {
+            const ts = now();
+            for (const id of retry) {
+              await env.DB.prepare(
+                `UPDATE videos SET status = 'detected', error = NULL, failed_at = NULL,
+                                    dispatched_at = NULL, retry_count = retry_count + 1, updated_at = ?
+                 WHERE id = ?`
+              ).bind(ts, id).run();
+            }
+            try {
+              const ok = await dispatchProcess(env, { video_ids: retry.join(',') });
+              if (ok) {
+                for (const id of retry) {
+                  await env.DB.prepare('UPDATE videos SET dispatched_at = ? WHERE id = ?').bind(now(), id).run();
+                }
+              }
+              console.log('stuck mid-pipeline reset+dispatched', retry.join(','), ok ? 'ok' : 'failed');
+            } catch (e) {
+              console.log('stuck mid-pipeline dispatch fail', e && e.message);
+            }
+          }
+        }
+      } catch (e) {
+        console.log('stuck mid-pipeline sweep fail', e && e.message);
       }
       // Auto-retry: failed BEFORE the upload stage (edited_at still null), up to
       // 3 total runs. Upload-stage failures are excluded — they already get 3
