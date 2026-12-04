@@ -1,0 +1,30 @@
+name: fix-stuck
+
+on:
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: 'Comma-separated video ids'
+        required: true
+        default: '199,203'
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CF_API_TOKEN }}
+          accountId: ${{ secrets.CF_ACCOUNT_ID }}
+          workingDirectory: worker
+          command: d1 execute novaautomation --remote --command="UPDATE videos SET status='detected', error=NULL, dispatched_at=0, retry_count=0, updated_at=strftime('%s','now')*1000 WHERE id IN (${{ inputs.ids }}); SELECT id,status,retry_count,dispatched_at FROM videos WHERE id IN (${{ inputs.ids }});"
+      - name: Dispatch process for stuck ids
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow run process.yml -f video_ids='${{ inputs.ids }}' --repo "$GH_REPO"
