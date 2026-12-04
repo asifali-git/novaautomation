@@ -33,6 +33,7 @@ def apply_pacing(label="upload") -> None:
     """Random human-like spacing before a social upload."""
     if not pacing_enabled():
         return
+    apply_min_gap(label)
     delay = pacing_delay_seconds()
     print(f"[pacing] {label}: sleep {delay:.1f}s")
     time.sleep(delay)
@@ -42,11 +43,35 @@ def min_gap_seconds() -> float:
     return max(0.0, _float_env("POSTING_MIN_GAP_SECONDS", "60"))
 
 
-def max_per_day() -> int:
+def apply_min_gap(label="upload") -> None:
+    """Local min-gap + randomized pacing; no daily cap."""
+    if not pacing_enabled():
+        return
+    gap = min_gap_seconds()
+    if gap <= 0:
+        return
+    import tempfile
+
+    state = os.path.join(tempfile.gettempdir(), "nova_posting_last.ts")
+    last = 0.0
     try:
-        return max(1, int(os.getenv("POSTING_MAX_PER_DAY", "5")))
-    except (TypeError, ValueError):
-        return 5
+        last = float(open(state, encoding="utf-8").read().strip() or "0")
+    except Exception:
+        last = 0.0
+    now_ts = time.time()
+    wait = max(0.0, (last + gap) - now_ts)
+    if wait > 0:
+        print(f"[pacing] {label}: min-gap sleep {wait:.1f}s")
+        time.sleep(wait)
+    try:
+        with open(state, "w", encoding="utf-8") as f:
+            f.write(str(time.time()))
+    except Exception:
+        pass
+
+
+# NOTE: no posting max-per-day cap. User asked to skip that limit.
+# Platform-side quotas still apply; this code does not add an extra daily cap.
 
 
 def scheduled_start(value=None) -> str | None:
@@ -77,4 +102,4 @@ def scheduled_start_ms(value=None) -> int | None:
 
 if __name__ == "__main__":
     print({"delay": pacing_delay_seconds(), "min_gap": min_gap_seconds(),
-           "max_per_day": max_per_day(), "scheduled": scheduled_start()})
+           "scheduled": scheduled_start()})
