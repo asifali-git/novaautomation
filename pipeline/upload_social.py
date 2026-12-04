@@ -586,6 +586,11 @@ def _spoof(driver, languages=None):
     driver.execute_script(
         "Object.defineProperty(navigator,'webdriver',{get:()=>undefined})"
     )
+    try:
+        from fingerprint import apply_fingerprint
+        apply_fingerprint(driver)
+    except Exception:
+        pass
     driver.execute_script(
         "Object.defineProperty(navigator,'plugins',{get:()=>[1,2,3]})"
     )
@@ -739,6 +744,11 @@ def _make_driver(headless=True, proxy=None, country=None, profile_dir=None):
         opts.add_argument("--proxy-bypass-list=<-loopback>")
 
     driver = uc.Chrome(options=opts)
+    try:
+        from fingerprint import apply_fingerprint
+        apply_fingerprint(driver)
+    except Exception:
+        pass
     try:
         from session_policy import apply_driver_policy
         apply_driver_policy(driver)
@@ -1593,7 +1603,7 @@ def _norm_hashtags(tags):
 
 
 def _append_hashtags(caption, tags):
-    tagtext = " ".join(_norm_hashtags(tags))
+    tagtext = " ".join(_norm_hashtags(tags)[:5])
     if not tagtext:
         return caption
     # Avoid duplicate hashtag block if caller already included them.
@@ -1602,7 +1612,7 @@ def _append_hashtags(caption, tags):
     return (caption + "\n\n" + tagtext).strip()
 
 
-def upload_all(video_path, title, description, hashtags=None):
+def upload_all(video_path, title, description, hashtags=None, caption=None):
     """Upload to selected platforms (from task.dest_platforms). Returns results.
     dest_platforms format: "youtube,tiktok:3,instagram:5,facebook"
     where ":3" is optional account ID. `hashtags` are appended to caption.
@@ -1625,7 +1635,8 @@ def upload_all(video_path, title, description, hashtags=None):
         print("[social] no platforms selected for this source")
         return results
 
-    caption = _append_hashtags(f"{title}\n\n{description}".strip(), hashtags)[:2200]
+    caption_body = (caption or description or "").strip()
+    caption = _append_hashtags(f"{title}\n\n{caption_body}".strip(), hashtags)[:2200]
     try:
         import upload_fb
         fb_creds = upload_fb.creds_available()

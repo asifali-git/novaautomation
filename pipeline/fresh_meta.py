@@ -26,9 +26,9 @@ SYSTEM = (
 SCHEMA = (
     '{"title": "max 70 chars, specific to this video", '
     '"description": "2-3 sentences, specific, with a call to action", '
-    '"hashtags": ["8-12 relevant hashtags starting with #"], '
-    '"tags": ["8-12 lowercase keyword tags"], '
-    '"caption": "one catchy caption line under 110 chars"}'
+    '"hashtags": ["exactly 5 relevant hashtags starting with #"], '
+    '"tags": ["exactly 15 lowercase keyword tags"], '
+    '"caption": "caption title + a fresh random 10-15 word phrase based on THIS video; no generic filler"}'
 )
 
 
@@ -49,9 +49,9 @@ def generate_fresh(title_hint: str, desc_hint: str = "") -> dict:
     return {
         "title": str(data.get("title") or title_hint or "Short").strip()[:70],
         "description": str(data.get("description") or "").strip()[:1000],
-        "hashtags": hashtags[:12],
-        "tags": tags[:12],
-        "caption": str(data.get("caption") or data.get("title") or "").strip()[:110],
+        "hashtags": hashtags[:5],
+        "tags": tags[:15],
+        "caption": str(data.get("caption") or data.get("title") or title_hint or "").strip()[:240],
         "provider": result.provider,
         "model": result.model,
     }

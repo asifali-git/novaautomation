@@ -598,7 +598,8 @@ def main():
                 except Exception as e:
                     print(f"[pacing] skipped: {str(e)[:120]}", file=sys.stderr)
                 social_results = us.upload_all(
-                    final_path, meta["title"], meta["description"], meta.get("hashtags") or [])
+                    final_path, meta["title"], meta["description"], meta.get("hashtags") or [],
+                    caption=meta.get("caption"))
                 for plat, ok in social_results.items():
                     if isinstance(ok, dict):
                         entry = {

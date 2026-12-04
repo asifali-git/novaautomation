@@ -70,12 +70,21 @@ def refresh_access_token():
 def upload_video(file_path, title, description="", tags=None, privacy="public", category="22", access_token=None):
     """Resumable upload. Returns video id."""
     token = access_token or refresh_access_token()
-    tags = tags or []
+    raw_tags = [str(t).strip() for t in (tags or []) if str(t).strip()][:15]
+    yt_tags = [("#" + t.lstrip("#").strip()) for t in raw_tags]
+    title_tags = yt_tags[:2]
+    title_clean = (title or "").strip()
+    title_with_tags = f"{title_clean} {' '.join(title_tags)}".strip()[:100]
+    # YouTube description: generated description + 5 hashtags. Only 15 plain tags.
+    hashtag_block = " ".join(yt_tags[:5])
+    full_description = (description or "").strip()
+    if hashtag_block and hashtag_block not in full_description:
+        full_description = (full_description + "\n\n" + hashtag_block).strip()
     meta = {
         "snippet": {
-            "title": title[:100],
-            "description": description[:5000],
-            "tags": tags[:30],
+            "title": title_with_tags,
+            "description": full_description[:5000],
+            "tags": [t.lstrip("#") for t in raw_tags][:15],
             "categoryId": category,
         },
         "status": {

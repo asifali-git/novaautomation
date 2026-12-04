@@ -638,7 +638,8 @@ def run():
             except Exception as e:
                 print(f"[pacing] skipped: {str(e)[:120]}", file=sys.stderr)
             social_results = us.upload_all(
-                out_path, meta["title"], meta["description"], meta.get("hashtags") or [])
+                out_path, meta["title"], meta["description"], meta.get("hashtags") or [],
+                caption=meta.get("caption"))
             print(f"[social] results: {social_results}")
         except Exception as e:
             print(f"[social] upload failed: {e}", file=sys.stderr)
