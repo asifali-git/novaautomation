@@ -1,0 +1,78 @@
+name: live-test
+
+# Safe live test: persistent Chrome profile + full fingerprint hardening.
+# No login, no upload, no platform publish, no secret values printed.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Chrome + Xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+          wget -q -O /tmp/google-chrome.pub https://dl.google.com/linux/linux_signing_key.pub
+          sudo gpg --yes --dearmor -o /usr/share/keyrings/google-chrome.gpg /tmp/google-chrome.pub
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" | sudo tee /etc/apt/sources.list.d/google-chrome.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq google-chrome-stable
+      - name: Restore persistent profile cache
+        uses: actions/cache@v4
+        with:
+          path: work/browser_profiles
+          key: nova-browser-profiles-${{ github.run_id }}
+          restore-keys: nova-browser-profiles-
+      - name: Install pipeline deps
+        run: pip install -q -r pipeline/requirements.txt
+      - name: Live fingerprint + persistent profile test
+        run: |
+          python3 - <<'PY'
+          import os, sys, json
+          sys.path.insert(0, "pipeline")
+          import upload_social as us
+
+          profile = us._browser_profile_dir("live", "test")
+          driver = us._make_driver(headless=True, country="GB", profile_dir=profile)
+          try:
+              us._spoof(driver, languages=["en-GB", "en"])
+              info = driver.execute_script(r"""
+                  return {
+                    webdriver: navigator.webdriver,
+                    userAgent: navigator.userAgent,
+                    platform: navigator.platform,
+                    languages: navigator.languages,
+                    plugins: (navigator.plugins || []).length,
+                    mimeTypes: (navigator.mimeTypes || []).length,
+                    hardwareConcurrency: navigator.hardwareConcurrency,
+                    deviceMemory: navigator.deviceMemory,
+                    vendor: navigator.vendor,
+                    maxTouchPoints: navigator.maxTouchPoints,
+                    pdfViewerEnabled: navigator.pdfViewerEnabled,
+                    chrome: !!window.chrome,
+                    screen: { width: screen.width, height: screen.height },
+                    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
+                  };
+              """)
+              webgl = driver.execute_script(r"""
+                  const c = document.createElement('canvas').getContext('webgl');
+                  if (!c) return null;
+                  const dbg = c.getExtension('WEBGL_debug_renderer_info');
+                  return { vendor: c.getParameter(37445), renderer: c.getParameter(37446),
+                           dbgVendor: dbg ? c.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : null };
+              """)
+              print("LIVE_FINGERPRINT", json.dumps(info, sort_keys=True)[:1200])
+              print("LIVE_WEBGL", json.dumps(webgl, sort_keys=True)[:600])
+              print("LIVE_PROFILE", profile)
+          finally:
+              us._quit(driver)
+          PY
