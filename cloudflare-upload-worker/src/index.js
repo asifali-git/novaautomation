@@ -125,6 +125,37 @@ export default {
     if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, service: 'nova-cloudflare-upload-worker' });
     if (!auth(req, env)) return json({ error: 'unauthorized' }, 401);
 
+    // API upload dispatch: Worker cannot use your proxy directly (Workers egress
+    // from Cloudflare IPs). So the Worker only RECEIVES the API call and dispatches
+    // the GitHub runner, which uploads through NOVA_PROXY — same UK IP as
+    // detection/download. POST { video_ids | manual_job_id, workflow? }
+    if (req.method === 'POST' && (url.pathname === '/dispatch' || url.pathname === '/api/dispatch')) {
+      const body = await req.json().catch(() => ({}));
+      const token = env.GH_TOKEN;
+      const repo = env.GH_REPO || 'asifali-git/novaautomation';
+      const workflow = String(body.workflow || 'process.yml');
+      if (!token) return json({ error: 'GH_TOKEN not set' }, 500);
+      const inputs = {};
+      if (body.video_ids) inputs.video_ids = String(body.video_ids);
+      if (body.manual_job_id) inputs.manual_job_id = String(body.manual_job_id);
+      if (Object.keys(inputs).length === 0) return json({ error: 'video_ids or manual_job_id required' }, 400);
+      const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${workflow}/dispatches`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+          'User-Agent': 'nova-cloudflare-upload-worker',
+        },
+        body: JSON.stringify({ ref: 'master', inputs }),
+      });
+      if (!r.ok) {
+        const t = await r.text().catch(() => '');
+        return json({ error: `gh ${r.status}`, detail: t.slice(0, 200) }, 502);
+      }
+      return json({ ok: true, workflow, inputs, egress: 'github-runner-via-NOVA_PROXY' }, 202);
+    }
+
     if (req.method === 'POST' && (url.pathname === '/upload' || url.pathname === '/api/upload')) {
       const { form, json: body } = await readBody(req);
       const src = form || body || {};

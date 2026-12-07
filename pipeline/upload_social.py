@@ -218,6 +218,32 @@ _COUNTRY_ALIASES = {
 }
 
 
+def _resolve_profile(country, proxy=None):
+    """Static country profile + proxy-region override (tz/geo/city win).
+
+    Used by _make_driver and upload callers so navigator.languages, Date
+    timestamps and geolocation all match the proxy's real exit region."""
+    profile = _country_profile(country)
+    try:
+        from region_sync import probe_region, browser_profile, label
+        _region = probe_region(proxy)
+        _rp = browser_profile(_region, proxy)
+        if _rp:
+            print(f"[region] proxy exit: {label(_region)}")
+            if _rp.get("geo") or _rp.get("tz"):
+                merged = dict(profile or {})
+                if _rp.get("tz"):
+                    merged["tz"] = _rp["tz"]
+                if _rp.get("geo"):
+                    merged["geo"] = _rp["geo"]
+                if not merged.get("lang"):
+                    merged.update({k: _rp[k] for k in ("lang", "accept", "languages") if _rp.get(k)})
+                profile = merged
+    except Exception as e:
+        print(f"[region] probe skipped: {str(e)[:120]}", file=sys.stderr)
+    return profile
+
+
 def _country_profile(country):
     """Resolve a country string (code or name) to a COUNTRY_PROFILES entry."""
     if not country:
@@ -696,7 +722,7 @@ def _make_driver(headless=True, proxy=None, country=None, profile_dir=None):
     (real login persists across runs — anti-bot)."""
     import undetected_chromedriver as uc
 
-    profile = _country_profile(country)
+    profile = _resolve_profile(country, proxy)
     if not proxy:
         proxy = (os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
                  os.getenv("WEBSHARE_PROXY") or "").strip() or None
@@ -999,7 +1025,7 @@ def upload_tiktok(video_path, description, account_id=None):
         print("[tiktok] no cookies in worker; relying on persistent profile session")
 
     meta = _account_meta(account_id)
-    profile = _country_profile(meta.get("country"))
+    profile = _resolve_profile(meta.get("country"), meta.get("proxy"))
     if meta.get("proxy"):
         print(f"[tiktok] account {account_id} proxy: {meta['proxy']} "
               f"(country: {meta.get('country') or '-'})")
@@ -1444,10 +1470,12 @@ def upload_instagram(video_path, description, account_id=None):
 
     meta = _account_meta(account_id)
     print(f"[instagram] video: {video_path} ({os.path.getsize(video_path)//1024} KB)")
-    driver = _make_driver(headless=True)
+    ig_profile = _resolve_profile(meta.get("country"), meta.get("proxy"))
+    driver = _make_driver(headless=True, proxy=meta.get("proxy"),
+                          country=meta.get("country"))
     try:
         driver.get("https://www.instagram.com/")
-        _spoof(driver)
+        _spoof(driver, languages=(ig_profile or {}).get("languages"))
         loaded = _load_cookies_for_driver(driver, cookies)
         if loaded == 0:
             print("[instagram] zero cookies loaded; aborting")

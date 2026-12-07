@@ -12,6 +12,18 @@ POST /upload
 Content-Type: multipart/form-data
 Authorization: Bearer <UPLOAD_TOKEN>
 ```
+
+## Dispatch (same-IP API upload)
+Workers cannot use your proxy (egress = Cloudflare IPs). Use:
+```http
+POST /dispatch
+Authorization: Bearer <UPLOAD_TOKEN>
+{"video_ids": "123"} or {"manual_job_id": "45"}
+```
+Dispatches `process.yml` on the GitHub runner, which uploads through
+`NOVA_PROXY` — same UK IP as detection/download. Region probe
+(`pipeline/region_sync.py`) keeps browser tz/geo/city matching the proxy
+(London verified: 51.508, -0.125, Europe/London).
 Fields:
 - `video` or `file`
 - `photos`, `photo`, `images`
