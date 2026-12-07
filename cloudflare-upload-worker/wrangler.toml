@@ -1,0 +1,7 @@
+name = "nova-cloudflare-upload-worker"
+main = "src/index.js"
+compatibility_date = "2026-12-07"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "nova-upload-media"
