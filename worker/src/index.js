@@ -1548,10 +1548,8 @@ async function handleFileReceiver(req, env, path, url) {
   const legacyFile = req.method === 'GET' && /^\/file\/.+/.test(path);
   const legacyAck = req.method === 'POST' && /^\/ack\/.+/.test(path);
   if (!openUpload && !v1 && !legacyList && !legacyFile && !legacyAck) return null;
-  // R2 optional: link ingest (openUpload) works without it; file/v1/legacy need it.
-  if (!openUpload && !env.FILES) return json({ ok: false, error: 'R2 binding FILES is not configured' }, 500);
 
-  // --- auth ---
+  // --- auth (pehle auth, phir R2 check — taake 401 500 se pehle aaye) ---
   if (!openUpload) {
     if (v1) {
       if (!env.API_KEY) {
@@ -1563,6 +1561,8 @@ async function handleFileReceiver(req, env, path, url) {
     } else if (!receiverAuthed(req, env)) {
       return json({ ok: false, error: 'unauthorized' }, 401);
     }
+    // R2 optional: sirf file/v1/legacy routes ko FILES binding chahiye.
+    if (!env.FILES) return json({ ok: false, error: 'R2 binding FILES is not configured' }, 500);
   }
 
   // --- POST /upload and /api/upload: NO auth by design (user request) ---
