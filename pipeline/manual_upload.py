@@ -746,7 +746,11 @@ def main():
         traceback.print_exc()
         update_job(job_id, status="failed", error=str(e)[:500])
         print(f"[manual] job {job_id} failed: {e}")
-        sys.exit(1)
+        # Job-level failure is already recorded in D1 (status=failed) and pushed
+        # to the sender's report_url — the step itself did its work. Exit 0 so a
+        # bad source URL / private video doesn't turn Actions red; real breakage
+        # is still visible via job status + report-back.
+        print(f"[manual] job {job_id} recorded as failed; exiting 0 (no CI failure)")
 
 
 if __name__ == "__main__":
