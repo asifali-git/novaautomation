@@ -152,7 +152,96 @@ def download_best(url, out_dir="work"):
         return _attempt(None, True, fmt)          # direct, no proxy
     except Exception as e:
         print(f"[download] direct failed ({str(e)[:120]}); retrying via UK proxy", file=sys.stderr)
-        return _attempt(None, True, fmt, use_proxy=True)
+        try:
+            return _attempt(None, True, fmt, use_proxy=True)
+        except Exception as e2:
+            # Direct media links (muse.ai / CDN .mp4): yt-dlp's generic extractor
+            # trips on "HTTP 103 Early Hints" — Python 3.11's http.client on the
+            # GH runner treats the interim 103 as the final response. A plain
+            # streaming GET ignores1xx and just reads the body.
+            got = _download_direct(url, out_dir)
+            if got:
+                return got
+            raise e2
+
+
+_DIRECT_EXT = (".mp4", ".mov", ".webm", ".m4v", ".mkv", ".avi", ".3gp", ".flv")
+
+
+def _download_direct(url, out_dir="work"):
+    """Plain streaming GET for direct media file links. Last-resort fallback
+    when yt-dlp's generic extractor fails (HTTP 103 Early Hints, etc.)."""
+    clean = (url or "").split("?")[0].split("#")[0]
+    ext = os.path.splitext(clean)[1].lower()
+    if ext not in _DIRECT_EXT:
+        return None
+    try:
+        import requests as _rq
+    except Exception:
+        return None
+    hdrs = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept": "video/*,application/octet-stream,*/*",
+        "Accept-Language": "en-GB,en;q=0.9",
+    }
+    proxy = (
+        os.getenv("NOVA_PROXY") or os.getenv("PROXY_URL") or
+        os.getenv("WEBSHARE_PROXY") or ""
+    ).strip()
+    attempts = [None] + ([proxy] if proxy else [])
+    r = None
+    for px in attempts:
+        try:
+            r = _rq.get(url, headers=hdrs, timeout=(15, 120), stream=True,
+                        allow_redirects=True,
+                        proxies={"http": px, "https": px} if px else None)
+        except Exception as e:
+            print(f"[download] direct-GET failed{' (proxy)' if px else ''}: {str(e)[:160]}",
+                  file=sys.stderr)
+            continue
+        if r.status_code == 200:
+            break
+        print(f"[download] direct-GET HTTP {r.status_code}{' (proxy)' if px else ''}",
+              file=sys.stderr)
+        try:
+            r.close()
+        except Exception:
+            pass
+        r = None
+    if r is None:
+        return None
+    try:
+        ct = (r.headers.get("content-type") or "").lower()
+        if ct and not (ct.startswith("video/") or ct.startswith("application/octet-stream")):
+            print(f"[download] direct-GET not a video ({ct[:60]})", file=sys.stderr)
+            return None
+        name = os.path.basename(clean) or "video.mp4"
+        if not os.path.splitext(name)[1]:
+            name += ".mp4"
+        path = os.path.join(out_dir, name)
+        size = 0
+        with open(path, "wb") as f:
+            for chunk in r.iter_content(1024 * 256):
+                if chunk:
+                    f.write(chunk)
+                    size += len(chunk)
+        if size <= 0:
+            print("[download] direct-GET empty body", file=sys.stderr)
+            return None
+        print(f"[download] direct-GET ok: {path} ({size} bytes)")
+        return path, {"id": None, "title": None, "webpage_url": url}
+    except Exception as e:
+        print(f"[download] direct-GET write failed: {str(e)[:160]}", file=sys.stderr)
+        return None
+    finally:
+        try:
+            r.close()
+        except Exception:
+            pass
 
 
 # ── AI pipeline (YouTube) ──────────────────────────────────────────────────
