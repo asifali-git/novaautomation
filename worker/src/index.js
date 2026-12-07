@@ -1870,11 +1870,18 @@ export default {
         console.log('auto-retry sweep fail', e && e.message);
       }
       // Stranded manual jobs: queued, never dispatched, >2 min old.
+      // ALSO: dispatched >10 min ago but still queued (GH run died before
+      // claiming — seen 7 Dec: apt hang killed run, job stuck forever).
       try {
         const cutoff = now() - 2 * 60 * 1000;
+        const staleDispatch = now() - 10 * 60 * 1000;
         const rows = await env.DB.prepare(
-          "SELECT id FROM manual_jobs WHERE status = 'queued' AND (dispatched_at IS NULL OR dispatched_at = 0) AND created_at < ? ORDER BY id ASC LIMIT 5"
-        ).bind(cutoff).all();
+          `SELECT id FROM manual_jobs
+           WHERE status = 'queued'
+             AND ((dispatched_at IS NULL OR dispatched_at = 0) AND created_at < ?
+                  OR (dispatched_at IS NOT NULL AND dispatched_at != 0 AND dispatched_at < ?))
+           ORDER BY id ASC LIMIT 5`
+        ).bind(cutoff, staleDispatch).all();
         const ids = (rows.results || []).map((r) => r.id);
         if (ids.length) {
           for (const id of ids) {
