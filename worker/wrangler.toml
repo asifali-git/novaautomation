@@ -18,6 +18,8 @@ database_name = "novaautomation"
 database_id = "fa427fe6-1886-44d1-b408-d4bfe0467705"
 
 # File Receiver (Transfer Worker): videos/files/photos + metadata.
-[[r2_buckets]]
-binding = "FILES"
-bucket_name = "nova-files"
+# TODO: R2 not enabled on this Cloudflare account yet (API error 10042).
+# Re-enable after: dashboard -> R2 -> Enable, bucket "nova-files" created.
+# [[r2_buckets]]
+# binding = "FILES"
+# bucket_name = "nova-files"

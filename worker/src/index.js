@@ -1428,6 +1428,100 @@ function meta(m) {
   return m && typeof m === 'object' ? m : {};
 }
 
+// Link ingest: sender ka temp link (2 din valid) + metadata -> manual job ->
+// GH runner usi link se video download karke upload karta hai.
+// R2 KI ZARURAT NAHI. Agar report_url diya hai to job khatam hone pe
+// yahi API pe report wapas jata hai.
+async function ingestLink(env, body) {
+  const src = String(body.url || body.link || '').trim();
+  if (!src) return json({ ok: false, error: 'url/link required' }, 400);
+  if (!/^https?:\/\//i.test(src)) return json({ ok: false, error: 'only http(s) links supported' }, 400);
+  const md = meta(body.metadata);
+  const title = String(body.title || md.title || '').slice(0, 200) || null;
+  const mode = ['raw', 'edited', 'both'].includes(body.mode || md.mode)
+    ? (body.mode || md.mode) : 'edited';
+  const plats = Array.isArray(md.platforms) ? md.platforms
+    : (Array.isArray(body.platforms) ? body.platforms : null);
+  const dest = (plats && plats.length) ? plats.join(',')
+    : String(body.dest_platforms || md.dest_platforms || 'youtube');
+  const reportUrl = String(body.report_url || md.report_url || '').trim();
+  const reportToken = String(body.report_token || md.report_token || '').trim();
+
+  const res = await env.DB.prepare(
+    'INSERT INTO manual_jobs (url, title, dest_platforms, mode, status, user_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(src, title, dest.slice(0, 500), mode, 'queued', 0, now(), now()).run();
+  const jobId = res.meta?.last_row_id;
+  if (!jobId) return json({ ok: false, error: 'job insert failed' }, 500);
+
+  if (reportUrl) {
+    await env.DB.prepare(
+      'INSERT OR REPLACE INTO ingest_reports (job_id, report_url, report_token, metadata, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).bind(jobId, reportUrl, reportToken || null, JSON.stringify(md), now()).run();
+  }
+
+  let dispatched = false;
+  let dispatchError = null;
+  try {
+    dispatched = await dispatchProcess(env, { manual_job_id: String(jobId) });
+    if (!dispatched) dispatchError = 'dispatch request failed';
+  } catch (e) {
+    dispatchError = (e && e.message) || String(e);
+  }
+  if (dispatched) {
+    await env.DB.prepare('UPDATE manual_jobs SET dispatched_at = ? WHERE id = ?')
+      .bind(now(), jobId).run().catch(() => {});
+  }
+  console.log('ingest link job', jobId, dispatched ? 'dispatched' : 'dispatch-failed', dispatchError || '');
+  return json({
+    ok: true,
+    job_id: jobId,
+    status: 'queued',
+    url: src,
+    dispatched,
+    dispatch_error: dispatchError,
+    report: reportUrl ? 'registered' : 'none',
+  }, 202);
+}
+
+// Report back to the sender's API when a link-ingest job finishes.
+async function reportIngest(env, jobId) {
+  try {
+    const rep = await env.DB.prepare('SELECT * FROM ingest_reports WHERE job_id = ?')
+      .bind(jobId).first();
+    if (!rep || rep.reported_at) return;
+    const job = await env.DB.prepare('SELECT * FROM manual_jobs WHERE id = ?')
+      .bind(jobId).first();
+    if (!job || !['done', 'failed'].includes(job.status)) return;
+    let result = null;
+    try { result = job.result ? JSON.parse(job.result) : null; } catch { result = job.result || null; }
+    const payload = {
+      job_id: job.id,
+      status: job.status,
+      title: job.title,
+      url: job.url,
+      mode: job.mode,
+      dest_platforms: job.dest_platforms,
+      result,
+      error: job.error || null,
+      reported_at: new Date().toISOString(),
+    };
+    const headers = { 'content-type': 'application/json' };
+    if (rep.report_token) {
+      headers['authorization'] = `Bearer ${rep.report_token}`;
+      headers['x-token'] = rep.report_token;
+    }
+    const r = await fetch(rep.report_url, {
+      method: 'POST', headers, body: JSON.stringify(payload),
+    });
+    await env.DB.prepare(
+      'UPDATE ingest_reports SET attempts = attempts + 1, last_status = ?, reported_at = ? WHERE job_id = ?'
+    ).bind(r.status, r.ok ? now() : null, jobId).run();
+    console.log('ingest report', jobId, '->', r.status, r.ok ? 'ok' : 'retry-later');
+  } catch (e) {
+    console.log('ingest report fail', jobId, (e && e.message) || e);
+  }
+}
+
 function toOpenAI(e) {
   const created = Math.floor(new Date(e.received_at || Date.now()).getTime() / 1000);
   return {
@@ -1454,7 +1548,8 @@ async function handleFileReceiver(req, env, path, url) {
   const legacyFile = req.method === 'GET' && /^\/file\/.+/.test(path);
   const legacyAck = req.method === 'POST' && /^\/ack\/.+/.test(path);
   if (!openUpload && !v1 && !legacyList && !legacyFile && !legacyAck) return null;
-  if (!env.FILES) return json({ ok: false, error: 'R2 binding FILES is not configured' }, 500);
+  // R2 optional: link ingest (openUpload) works without it; file/v1/legacy need it.
+  if (!openUpload && !env.FILES) return json({ ok: false, error: 'R2 binding FILES is not configured' }, 500);
 
   // --- auth ---
   if (!openUpload) {
@@ -1481,7 +1576,8 @@ async function handleFileReceiver(req, env, path, url) {
       const body = await req.json().catch(() => ({}));
       const src = String(body.url || body.link || '').trim();
       if (!src) return json({ ok: false, error: 'provide url/link, or upload a file via multipart' }, 400);
-      return fetchIntoStore(env, src, meta(body.metadata), String(body.purpose || 'assistants'));
+      // Link flow (R2 optional): temp link + metadata -> job -> report back.
+      return ingestLink(env, body);
     }
 
     let form;
@@ -1501,7 +1597,22 @@ async function handleFileReceiver(req, env, path, url) {
 
     if (!file || typeof file === 'string') {
       if (!src) return json({ ok: false, error: 'missing file field (or url/link)' }, 400);
-      return fetchIntoStore(env, src, metadata, purpose);
+      // Multipart link (fields url + metadata + report_url) -> same link flow.
+      return ingestLink(env, {
+        url: src,
+        metadata,
+        report_url: form.get('report_url'),
+        report_token: form.get('report_token'),
+        mode: form.get('mode'),
+        title: form.get('title'),
+        dest_platforms: form.get('dest_platforms'),
+      });
+    }
+    if (!env.FILES) {
+      return json({
+        ok: false,
+        error: 'R2 not configured — file upload unavailable; send a link instead (JSON {url, metadata, report_url})',
+      }, 503);
     }
     const buf = await file.arrayBuffer();
     if (buf.byteLength > maxB) return json({ ok: false, error: `file too large (max ${Math.round(maxB / 1048576)}MB)` }, 413);
@@ -1778,6 +1889,22 @@ export default {
         }
       } catch (e) {
         console.log('manual sweep fail', e && e.message);
+      }
+      // Link-ingest report retry: finished jobs whose report-back hasn't
+      // succeeded yet (attempts < 5) get re-sent.
+      try {
+        const rows = await env.DB.prepare(
+          `SELECT r.job_id FROM ingest_reports r
+           JOIN manual_jobs j ON j.id = r.job_id
+           WHERE r.reported_at IS NULL AND r.attempts < 5
+             AND j.status IN ('done', 'failed')
+           ORDER BY r.job_id ASC LIMIT 10`
+        ).all();
+        for (const r of (rows.results || [])) {
+          await reportIngest(env, r.job_id);
+        }
+      } catch (e) {
+        console.log('ingest report sweep fail', e && e.message);
       }
     })());
   },
@@ -2853,6 +2980,10 @@ export default {
           if (fields.length) {
             vals.push(now(), id);
             await env.DB.prepare(`UPDATE manual_jobs SET ${fields.join(', ')}, updated_at = ? WHERE id = ?`).bind(...vals).run();
+          }
+          // Link-ingest jobs: report completion back to the sender's API.
+          if (body.status === 'done' || body.status === 'failed') {
+            cctx.waitUntil(reportIngest(env, id));
           }
           const job = await env.DB.prepare('SELECT * FROM manual_jobs WHERE id = ?').bind(id).first();
           return withCors(json({ job }));

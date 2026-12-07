@@ -90,6 +90,18 @@ CREATE TABLE IF NOT EXISTS manual_jobs (
 
 CREATE INDEX IF NOT EXISTS idx_manual_status ON manual_jobs(status);
 
+-- Ingest API: temp-link jobs (2-day valid sender links) + report-back.
+CREATE TABLE IF NOT EXISTS ingest_reports (
+  job_id INTEGER PRIMARY KEY,
+  report_url TEXT NOT NULL,
+  report_token TEXT,
+  metadata TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_status INTEGER,
+  reported_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+
 -- Users (login accounts) + sessions
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
