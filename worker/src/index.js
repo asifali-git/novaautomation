@@ -1284,6 +1284,356 @@ async function processRunActive(env) {
 
 // --- Router -----------------------------------------------------------------
 
+// ==== File Receiver (Transfer Worker package, injected) =====================
+// Videos/files/photos + direct links -> R2 (binding: FILES).
+//
+// Endpoints:
+//   GET  /health               no auth
+//   POST /upload, /api/upload  NO auth (by design): multipart file OR url/link
+//   POST /v1/files             OpenAI Files API compatible (Bearer API_KEY)
+//   GET  /v1/files             list   -> {object:"list", data:[...]}
+//   GET  /v1/files/:id         metadata (OpenAI file object)
+//   GET  /v1/files/:id/content file bytes
+//   DELETE /v1/files/:id       delete -> {id, object:"file", deleted:true}
+//   GET  /files, /file/:id, POST /ack/:id   legacy, X-API-Key
+const RECEIVER_VERSION = '2.1-worker';
+
+const MEDIA_EXT_RE = /\.(mp4|mov|webm|mkv|m4v|avi|mp3|wav|m4a|aac|jpg|jpeg|png|gif|webp|avif|pdf|zip|srt|vtt)(\?|$)/i;
+
+function receiverKey(req) {
+  const hdr = (req.headers.get('x-api-key') || '').trim();
+  const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  return hdr || bearer;
+}
+
+function receiverAuthed(req, env) {
+  return Boolean(env.API_KEY) && receiverKey(req) === env.API_KEY;
+}
+
+function openaiError(message, type, code, status) {
+  return json({ error: { message, type, param: null, code } }, status);
+}
+
+async function sha256Hex(arrayBuffer) {
+  const digest = await crypto.subtle.digest('SHA-256', arrayBuffer);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function readRegistry(env) {
+  const obj = await env.FILES.get('registry.json');
+  if (!obj) return [];
+  try { return JSON.parse(await obj.text()); } catch { return []; }
+}
+
+async function writeRegistry(env, entries) {
+  await env.FILES.put('registry.json', JSON.stringify(entries, null, 2), {
+    httpMetadata: { contentType: 'application/json' },
+  });
+}
+
+function maxUploadBytes(env) {
+  const mb = Number(env.MAX_UPLOAD_MB || 100);
+  return (Number.isFinite(mb) && mb > 0 ? mb : 100) * 1024 * 1024;
+}
+
+// Store a buffer (or a link reference) + sidecar + registry entry.
+async function storeUpload(env, o) {
+  // o: { buffer|null, filename, contentType, metadata, purpose, id?, sourceUrl? }
+  const meta = o.metadata || {};
+  const platform = String(meta.platform || 'misc').replace(/[^\w-]/g, '') || 'misc';
+  const isLink = !o.buffer;
+  const safeName = String(o.filename || (isLink ? 'link' : 'file.bin')).replace(/[^\w.\- ]/g, '_');
+  const vid = String(meta.video_id || meta.id || Date.now()).replace(/[^\w-]/g, '');
+  const id = o.id || `${platform}-${vid}`;
+  let key = null;
+  let sha256 = null;
+  if (!isLink) {
+    key = `${platform}/${vid}_${safeName}`;
+    sha256 = await sha256Hex(o.buffer);
+    await env.FILES.put(key, o.buffer, {
+      httpMetadata: { contentType: o.contentType || 'application/octet-stream' },
+      customMetadata: { id, sha256 },
+    });
+  }
+  const sidecar = {
+    id,
+    key,
+    kind: isLink ? 'link' : 'file',
+    filename: safeName,
+    size: o.buffer ? o.buffer.byteLength : 0,
+    sha256,
+    source_url: o.sourceUrl || null,
+    purpose: o.purpose || 'assistants',
+    received_at: new Date().toISOString(),
+    metadata: meta,
+  };
+  if (key) {
+    await env.FILES.put(`${key}.meta.json`, JSON.stringify(sidecar, null, 2), {
+      httpMetadata: { contentType: 'application/json' },
+    });
+  }
+  const entries = await readRegistry(env);
+  const existing = entries.findIndex((e) => e.id === id);
+  const entry = { ...sidecar, status: 'new' };
+  if (existing >= 0) entries[existing] = entry;
+  else entries.push(entry);
+  await writeRegistry(env, entries);
+  return entry;
+}
+
+// Fetch a link: media -> download to R2; page (text/html) -> store reference only.
+async function fetchIntoStore(env, src, metadata, purpose) {
+  let u;
+  try { u = new URL(src); } catch { return json({ ok: false, error: 'invalid url' }, 400); }
+  if (!/^https?:$/.test(u.protocol)) return json({ ok: false, error: 'only http(s) links supported' }, 400);
+  let resp;
+  try {
+    resp = await fetch(src, { redirect: 'follow' });
+  } catch (e) {
+    return json({ ok: false, error: `fetch failed: ${String((e && e.message) || e)}` }, 502);
+  }
+  if (!resp.ok) return json({ ok: false, error: `source returned HTTP ${resp.status}` }, 502);
+  const rct = (resp.headers.get('content-type') || '').toLowerCase();
+  const maxB = maxUploadBytes(env);
+
+  if (rct.includes('text/html') || rct.startsWith('text/')) {
+    // Page link (e.g. YouTube watch page) — keep the reference; runner/yt-dlp resolves it.
+    const entry = await storeUpload(env, {
+      buffer: null,
+      filename: u.hostname + u.pathname,
+      metadata: { ...meta(metadata), source_url: src },
+      purpose,
+      sourceUrl: src,
+    });
+    return json({ ok: true, id: entry.id, kind: 'link', source_url: src, status: entry.status });
+  }
+
+  const buf = await resp.arrayBuffer();
+  if (buf.byteLength > maxB) {
+    return json({ ok: false, error: `file too large (max ${Math.round(maxB / 1048576)}MB)` }, 413);
+  }
+  const name = decodeURIComponent((u.pathname.split('/').pop() || 'file.bin').split('?')[0]);
+  const entry = await storeUpload(env, {
+    buffer: buf,
+    filename: name,
+    contentType: rct.split(';')[0] || 'application/octet-stream',
+    metadata: { ...meta(metadata), source_url: src },
+    purpose,
+    sourceUrl: src,
+  });
+  return json({ ok: true, id: entry.id, key: entry.key, size: entry.size, sha256: entry.sha256, source_url: src });
+}
+
+function meta(m) {
+  return m && typeof m === 'object' ? m : {};
+}
+
+function toOpenAI(e) {
+  const created = Math.floor(new Date(e.received_at || Date.now()).getTime() / 1000);
+  return {
+    id: e.id,
+    object: 'file',
+    bytes: e.size || 0,
+    created_at: created,
+    filename: e.filename || 'file',
+    purpose: e.purpose || 'assistants',
+    status: 'processed',
+    metadata: e.metadata || {},
+  };
+}
+
+// Returns a Response for receiver routes, or null if path is not ours.
+async function handleFileReceiver(req, env, path, url) {
+  if (req.method === 'GET' && path === '/health') {
+    return json({ ok: true, service: 'file-receiver', version: RECEIVER_VERSION });
+  }
+
+  const openUpload = req.method === 'POST' && (path === '/upload' || path === '/api/upload');
+  const v1 = path.startsWith('/v1/files');
+  const legacyList = req.method === 'GET' && path === '/files';
+  const legacyFile = req.method === 'GET' && /^\/file\/.+/.test(path);
+  const legacyAck = req.method === 'POST' && /^\/ack\/.+/.test(path);
+  if (!openUpload && !v1 && !legacyList && !legacyFile && !legacyAck) return null;
+  if (!env.FILES) return json({ ok: false, error: 'R2 binding FILES is not configured' }, 500);
+
+  // --- auth ---
+  if (!openUpload) {
+    if (v1) {
+      if (!env.API_KEY) {
+        return openaiError('API_KEY is not configured on this worker.', 'server_error', 'api_key_missing', 500);
+      }
+      if (!receiverAuthed(req, env)) {
+        return openaiError('Incorrect API key provided.', 'invalid_request_error', 'invalid_api_key', 401);
+      }
+    } else if (!receiverAuthed(req, env)) {
+      return json({ ok: false, error: 'unauthorized' }, 401);
+    }
+  }
+
+  // --- POST /upload and /api/upload: NO auth by design (user request) ---
+  if (openUpload) {
+    const maxB = maxUploadBytes(env);
+    const cl = Number(req.headers.get('content-length') || 0);
+    if (cl > maxB) return json({ ok: false, error: `file too large (max ${Math.round(maxB / 1048576)}MB)` }, 413);
+    const ctHdr = (req.headers.get('content-type') || '').toLowerCase();
+
+    if (ctHdr.includes('application/json')) {
+      const body = await req.json().catch(() => ({}));
+      const src = String(body.url || body.link || '').trim();
+      if (!src) return json({ ok: false, error: 'provide url/link, or upload a file via multipart' }, 400);
+      return fetchIntoStore(env, src, meta(body.metadata), String(body.purpose || 'assistants'));
+    }
+
+    let form;
+    try { form = await req.formData(); } catch {
+      return json({ ok: false, error: 'expected multipart form-data or JSON {url}' }, 400);
+    }
+    let metadata = {};
+    const rawMeta = form.get('metadata');
+    if (rawMeta) {
+      try { metadata = JSON.parse(String(rawMeta)); } catch {
+        return json({ ok: false, error: 'metadata is not valid JSON' }, 400);
+      }
+    }
+    const src = String(form.get('url') || form.get('link') || '').trim();
+    const file = form.get('file');
+    const purpose = String(form.get('purpose') || metadata.purpose || 'assistants');
+
+    if (!file || typeof file === 'string') {
+      if (!src) return json({ ok: false, error: 'missing file field (or url/link)' }, 400);
+      return fetchIntoStore(env, src, metadata, purpose);
+    }
+    const buf = await file.arrayBuffer();
+    if (buf.byteLength > maxB) return json({ ok: false, error: `file too large (max ${Math.round(maxB / 1048576)}MB)` }, 413);
+    const entry = await storeUpload(env, {
+      buffer: buf,
+      filename: String(file.name || 'file.bin'),
+      contentType: file.type || 'application/octet-stream',
+      metadata,
+      purpose,
+    });
+    return json({ ok: true, id: entry.id, key: entry.key, size: entry.size, sha256: entry.sha256 });
+  }
+
+  // --- OpenAI-compatible Files API ---
+  if (v1) {
+    if (req.method === 'POST' && path === '/v1/files') {
+      let form;
+      try { form = await req.formData(); } catch {
+        return openaiError('Expected multipart/form-data.', 'invalid_request_error', 'invalid_file', 400);
+      }
+      const file = form.get('file');
+      if (!file || typeof file === 'string') {
+        return openaiError("Missing required parameter: 'file'.", 'invalid_request_error', 'invalid_file', 400);
+      }
+      const purpose = String(form.get('purpose') || 'assistants');
+      let metadata = {};
+      const rawMeta = form.get('metadata');
+      if (rawMeta) { try { metadata = JSON.parse(String(rawMeta)); } catch { metadata = {}; } }
+      const buf = await file.arrayBuffer();
+      const maxB = maxUploadBytes(env);
+      if (buf.byteLength > maxB) {
+        return openaiError(`File is too large (max ${Math.round(maxB / 1048576)}MB).`, 'invalid_request_error', 'file_too_large', 413);
+      }
+      const entry = await storeUpload(env, {
+        buffer: buf,
+        filename: String(file.name || ''),
+        contentType: file.type || 'application/octet-stream',
+        metadata,
+        purpose,
+        id: `file-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
+      });
+      return json(toOpenAI(entry));
+    }
+
+    const contentMatch = path.match(/^\/v1\/files\/([^/]+)\/content$/);
+    if (req.method === 'GET' && contentMatch) {
+      const id = decodeURIComponent(contentMatch[1]);
+      const entries = await readRegistry(env);
+      const e = entries.find((x) => x.id === id);
+      if (!e) return openaiError(`No file found for id '${id}'.`, 'invalid_request_error', 'file_not_found', 404);
+      if (!e.key) {
+        return json({ id: e.id, object: 'file', kind: 'link', source_url: e.source_url, note: 'link entry — no stored bytes' });
+      }
+      const obj = await env.FILES.get(e.key);
+      if (!obj) return openaiError(`No file found for id '${id}'.`, 'invalid_request_error', 'file_not_found', 404);
+      return new Response(obj.body, {
+        headers: {
+          'content-type': obj.httpMetadata?.contentType || 'application/octet-stream',
+          'content-disposition': `attachment; filename="${e.filename || 'file'}"`,
+        },
+      });
+    }
+
+    const itemMatch = path.match(/^\/v1\/files\/([^/]+)$/);
+    if (itemMatch) {
+      const id = decodeURIComponent(itemMatch[1]);
+      const entries = await readRegistry(env);
+      const idx = entries.findIndex((x) => x.id === id);
+      if (idx < 0) return openaiError(`No file found for id '${id}'.`, 'invalid_request_error', 'file_not_found', 404);
+      if (req.method === 'GET') return json(toOpenAI(entries[idx]));
+      if (req.method === 'DELETE') {
+        const e = entries[idx];
+        if (e.key) {
+          try {
+            await env.FILES.delete(e.key);
+            await env.FILES.delete(`${e.key}.meta.json`);
+          } catch { /* best effort */ }
+        }
+        entries.splice(idx, 1);
+        await writeRegistry(env, entries);
+        return json({ id, object: 'file', deleted: true });
+      }
+      return openaiError('Method not allowed.', 'invalid_request_error', 'method_not_allowed', 405);
+    }
+
+    if (req.method === 'GET' && path === '/v1/files') {
+      const entries = await readRegistry(env);
+      return json({ object: 'list', data: entries.map(toOpenAI), has_more: false });
+    }
+    return openaiError('Unknown /v1/files route.', 'invalid_request_error', 'unknown_route', 404);
+  }
+
+  // --- legacy list / download / ack (X-API-Key) ---
+  if (legacyList) {
+    const status = url.searchParams.get('status');
+    let entries = await readRegistry(env);
+    if (status) entries = entries.filter((e) => e.status === status);
+    return json({ ok: true, count: entries.length, files: entries });
+  }
+
+  if (legacyFile) {
+    const id = decodeURIComponent(path.match(/^\/file\/(.+)$/)[1]);
+    const entries = await readRegistry(env);
+    const entry = entries.find((e) => e.id === id);
+    if (!entry) return json({ ok: false, error: 'not found' }, 404);
+    if (!entry.key) {
+      return json({ ok: true, id: entry.id, kind: 'link', source_url: entry.source_url, metadata: entry.metadata });
+    }
+    const obj = await env.FILES.get(entry.key);
+    if (!obj) return json({ ok: false, error: 'object missing' }, 404);
+    return new Response(obj.body, {
+      headers: {
+        'content-type': obj.httpMetadata?.contentType || 'application/octet-stream',
+        'content-disposition': `attachment; filename="${entry.filename}"`,
+      },
+    });
+  }
+
+  if (legacyAck) {
+    const id = decodeURIComponent(path.match(/^\/ack\/(.+)$/)[1]);
+    const entries = await readRegistry(env);
+    const entry = entries.find((e) => e.id === id);
+    if (!entry) return json({ ok: false, error: 'not found' }, 404);
+    entry.status = 'done';
+    entry.done_at = new Date().toISOString();
+    await writeRegistry(env, entries);
+    return json({ ok: true, id, status: 'done' });
+  }
+  return null;
+}
+// ==== /File Receiver =========================================================
+
 export default {
   // Cron every 5 min: (1) ping fastpoll's /wake so Render free tier never
   // sleeps (yt-dlp detection needs it alive; GH can't poll every 15-30s),
@@ -1446,6 +1796,18 @@ export default {
       Object.entries(cors).forEach(([k, v]) => h.set(k, v));
       return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
     };
+
+    // File Receiver routes: own X-API-Key auth, bypasses the user-session gate.
+    try {
+      const receiverResp = await handleFileReceiver(req, env, path, url);
+      if (receiverResp) return withCors(receiverResp);
+    } catch (e) {
+      if (path === '/upload' || path === '/api/upload' || path === '/files' ||
+          path.startsWith('/v1/files') ||
+          path.startsWith('/file/') || path.startsWith('/ack/')) {
+        return withCors(json({ ok: false, error: String((e && e.message) || e).slice(0, 200) }, 500));
+      }
+    }
 
     try {
       // ---- Auth gate: every app API needs a logged-in user ----
